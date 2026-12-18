@@ -2,7 +2,7 @@
 
     python scripts/dev_server.py            # http://localhost:8787
 
-Implements the exact contract of the deployed API (docs/CONTRACT.md):
+Implements the exact contract of the deployed API (schemas in contract/):
     POST /solve, GET /plan/{jobId}, GET /events/{eventId}/plan
 Solves run in a background thread so the frontend's polling loop is exercised
 for real. Plans are kept in memory and lost on restart.

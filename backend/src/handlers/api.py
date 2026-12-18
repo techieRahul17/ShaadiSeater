@@ -4,7 +4,7 @@
     GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings"}
     GET  /events/{eventId}/plan  -> 200 latest saved plan for the event (or 404)
 
-Contract: docs/CONTRACT.md
+Contract: contract/*.schema.json
 """
 
 from __future__ import annotations
