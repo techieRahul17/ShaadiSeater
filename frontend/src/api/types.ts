@@ -1,0 +1,107 @@
+// Mirrors contract/*.schema.json (contract v1.0). Change only with the whole team.
+
+export type Rsvp = "yes" | "pending" | "no";
+export type Mode = "full" | "incremental";
+export type JobStatus = "RUNNING" | "SOLVED" | "INVALID" | "INFEASIBLE" | "CONFLICT" | "FAILED";
+
+export interface Table {
+  id: string;
+  name?: string;
+  capacity: number;
+  warmth?: number;
+  accessible?: boolean;
+  zone?: string;
+  x?: number | null;
+  y?: number | null;
+}
+
+export interface Party {
+  id: string;
+  name?: string;
+  keepTogether?: boolean;
+  members?: string[];
+}
+
+export interface Guest {
+  id: string;
+  name?: string;
+  partyId?: string | null;
+  elderly?: boolean;
+  wheelchair?: boolean;
+  warmthPriority?: boolean;
+  keepApart?: string[];
+  rsvp?: Rsvp;
+  locked?: boolean;
+  tableId?: string | null;
+}
+
+export interface SolveOptions {
+  tries?: number;
+  seed?: number;
+  iterations?: number;
+  timeBudgetMs?: number;
+  maxChurn?: number;
+}
+
+export interface SolveRequest {
+  contractVersion?: "1.0";
+  eventId: string;
+  mode?: Mode;
+  baseVersion?: number;
+  tables: Table[];
+  parties?: Party[];
+  guests: Guest[];
+  previousAssignments?: Record<string, string> | null;
+  options?: SolveOptions;
+}
+
+export interface Problem {
+  code: string;
+  message: string;
+  severity: "error" | "warning";
+  guestIds?: string[];
+  tableIds?: string[];
+  partyIds?: string[];
+}
+
+export interface PlanTable {
+  tableId: string;
+  guestIds: string[];
+  occupied: number;
+  capacity: number;
+  warmth: number;
+  accessible: boolean;
+  zone: string;
+}
+
+export interface Plan {
+  eventId: string;
+  mode: Mode;
+  version: number;
+  createdAt?: number;
+  assignments: Record<string, string>;
+  tables: PlanTable[];
+  moved: { guestId: string; from: string; to: string }[];
+  newlySeated: string[];
+  removed: string[];
+  stats: {
+    cost: number;
+    breakdown: { warmth: number; split: number; balance: number; churn: number };
+    seated: number;
+    seats: number;
+    churn: number;
+    tries?: number;
+    bestSeed?: number | null;
+    iterations?: number;
+  };
+}
+
+export interface JobResult {
+  jobId?: string;
+  status: JobStatus;
+  eventId?: string | null;
+  version?: number;
+  plan?: Plan;
+  problems?: Problem[];
+  warnings?: Problem[];
+}
