@@ -193,7 +193,7 @@ npm test
 | Frontend tests | API client, plan logic, the floor plan, guest search and the three demo flows |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 144 backend tests with 95% coverage, and 27 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 144 backend tests with 95% coverage, and 28 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 
@@ -280,6 +280,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and the rules that keep
 ## AI tools used
 
 Claude Code (Anthropic) was used for scaffolding, the solver, the frontend, tests, infrastructure templates and documentation.
+
+## Credits
+
+- [Rozha One](https://fonts.google.com/specimen/Rozha+One) and [Hind](https://github.com/itfoundry/hind) by Indian Type Foundry, used under the SIL Open Font License 1.1 and packaged by [Fontsource](https://fontsource.org).
+- [React](https://react.dev) and [Vite](https://vite.dev), used under the MIT License.
+- Every guest and family in the demo data is fictional.
 
 ## License
 
