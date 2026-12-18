@@ -1,11 +1,11 @@
 # --- Planning docs (private, not part of the public repo) ---
 *.pdf
+/docs/
 
 # --- Local tool caches (pip/npm temp redirected off C:) ---
 .cache/
 .tools/
 
-docs
 
 # --- Python ---
 __pycache__/

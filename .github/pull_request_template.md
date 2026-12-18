@@ -1,16 +1,18 @@
 ## What and why
 
-<!-- One or two lines. Link the plan item (v1 / v2) it belongs to. -->
+<!-- One or two lines. Link the issue if there is one. -->
 
-## Lane
+## Area
 
-- [ ] A: solver
-- [ ] B: frontend
-- [ ] C: infra / demo
+- [ ] Solver (`backend/src/seating`)
+- [ ] API and workflow (`backend/src/handlers`, `infra`)
+- [ ] Frontend (`frontend`)
+- [ ] Docs, scripts or CI
 
 ## Checklist
 
-- [ ] `pytest` passes in `backend/` (and `npm test` in `frontend/` if touched)
-- [ ] The API contract (`contract/`) is unchanged, **or** all three of us agreed to the change
+- [ ] `pytest` and `ruff check src tests scripts` pass in `backend/` (if touched)
+- [ ] `npm test` and `npm run typecheck` pass in `frontend/` (if touched)
+- [ ] `contract/` is unchanged, or the whole team agreed to the change
 - [ ] No AWS keys, tokens or `.env` files added
-- [ ] Screenshot or GIF attached for UI changes
+- [ ] Screenshot attached for UI changes

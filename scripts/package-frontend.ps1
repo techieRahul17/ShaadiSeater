@@ -3,7 +3,7 @@
 #   . .\scripts\aws-env.ps1
 #   .\scripts\package-frontend.ps1
 #
-# Output: D:\WinterhacksAWS\frontend-dist.zip (git-ignored). Drag it into the Amplify console.
+# Output: frontend-dist.zip in the repository root (git-ignored). Drag it into the Amplify console.
 
 param([string]$ApiUrl = "")
 

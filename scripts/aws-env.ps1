@@ -1,9 +1,9 @@
-# Point THIS PowerShell window at the AWS tools on D: (run with a leading dot):
+# Point THIS PowerShell window at the AWS tools in .tools (run with a leading dot):
 #
 #   . .\scripts\aws-env.ps1
 #
-# Keeps everything off C:: tools, temp files, and your AWS credentials
-# (D:\WinterhacksAWS\.tools\aws\, git-ignored).
+# Tools, temp files and AWS credentials all stay inside the repository folder
+# (.tools\aws\ holds the credentials and is git-ignored).
 
 $root = Split-Path -Parent $PSScriptRoot
 $tools = Join-Path $root ".tools"

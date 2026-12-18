@@ -1,4 +1,5 @@
-# One-time install of AWS SAM CLI + AWS CLI into D:\WinterhacksAWS\.tools (nothing goes to C:).
+# One-time install of AWS SAM CLI + AWS CLI into the repository's .tools folder.
+# Nothing is installed system-wide, and temp files and caches stay on the repository's drive.
 #
 #   Set-ExecutionPolicy -Scope Process Bypass     # allows scripts in this window only
 #   .\scripts\setup-aws-tools.ps1
