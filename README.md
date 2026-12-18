@@ -1,121 +1,286 @@
 # Shaadi Seating Solver
 
-Seat 400 winter-wedding guests in seconds: grandparents warm and away from the
-draughty door, wheelchair users at tables they can reach, and the two uncles who
-can't share a table kept apart. When a family RSVPs late, it re-plans **without
-reshuffling the room**: only a handful of guests move.
+[![CI](https://github.com/techieRahul17/ShaadiSeater/actions/workflows/ci.yml/badge.svg)](https://github.com/techieRahul17/ShaadiSeater/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Built for **Winter Hacks** (WeMakeDevs × AWS Builder Center) on **AWS Lambda,
-Step Functions, DynamoDB, API Gateway and Amplify**, all in `ap-south-1` (Mumbai).
+Seats a 400-guest winter wedding in seconds, and absorbs a late RSVP without reshuffling the room.
 
-## How it works
+Built for **Winter Hacks** (WeMakeDevs and AWS Builder Center) on AWS Lambda, Step Functions, DynamoDB, API Gateway and Amplify.
 
-```
-Browser (React on Amplify)
-   │  POST /solve            → 202 {jobId}
-   │  GET  /plan/{jobId}     → RUNNING … SOLVED {plan} | INFEASIBLE {problems}
-   ▼
-API Gateway ─► API Lambdas ─► Step Functions (Standard) ─────────────────────────┐
-                                ValidateInput → CheckFeasibility → GreedySeed      │
-                                → ParallelRefine (Map: N tries, best wins)         │
-                                → VerifyAndSave ──► DynamoDB (versioned plans)     │
-                                ↘ ReportProblems (invalid / impossible requests) ◄┘
-```
+![Floor plan after a late family of six is added: nine guests moved, every constraint still met](assets/late-rsvp.png)
 
-The solver (`backend/src/seating/`) is pure Python with no dependencies:
+*The room after a late family of six is added. Table colour runs from cold at the door to warm at the fireplace. New guests are green and the nine who moved are ringed in black.*
 
-1. **Validate**: reject duplicate guests, a guest in two families, unknown references. Keep-apart is made mutual.
-2. **Feasibility**: enough seats? enough accessible seats? a family bigger than any table? a keep-together family that hides a keep-apart pair? Each failure names the exact shortfall.
-3. **Greedy seed**: hardest guests first (wheelchair → warmth → families → singles), with a bounded eject-and-repair when tables are tight. Valid in milliseconds.
-4. **Refine**: simulated annealing (move a unit, swap two units), N seeds in parallel via a Step Functions Map state, deterministic for the same input.
-5. **Verify**: every hard rule re-checked by independent code before anything is saved or shown.
+## Contents
 
-**Late RSVPs** add one cost term, *churn* (previously seated guests who change table),
-weighted high and capped by `maxChurn`. A late grandparent left cold carries a flat
-penalty, so she still gets a warm seat at the price of a few moves.
+- [The problem](#the-problem)
+- [What it does](#what-it-does)
+- [Getting started](#getting-started)
+- [Architecture](#architecture)
+- [How the solver works](#how-the-solver-works)
+- [API](#api)
+- [Testing](#testing)
+- [Deploying to AWS](#deploying-to-aws)
+- [Project structure](#project-structure)
+- [Limitations and roadmap](#limitations-and-roadmap)
 
-| Hard rules (never broken) | Soft goals (optimised) |
+## The problem
+
+Seating a large winter wedding means satisfying everyone at once. Grandparents need to be near the fire and away from the draughty door. Wheelchair users need tables they can reach. Families want to sit together, and two particular uncles must not.
+
+Then, the night before, another family of six says yes. Planning again from scratch would move hundreds of people who already know their table.
+
+## What it does
+
+- **Plans the whole room.** Seats every attending guest while respecting capacity, accessibility, families and keep-apart pairs.
+- **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
+- **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
+- **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
+
+Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 attending), running locally on a laptop:
+
+| Scenario | Result |
 |---|---|
-| table capacity · wheelchair → accessible table · keep-apart pairs · keep-together families · locked guests | warmth for elderly / warmth-priority guests · away from the door · soft families together · even table fill · low churn on re-solve |
+| Plan from scratch | All 388 guests seated in about 2.5 seconds |
+| Guests who need warmth | 42 of 42 at a warm table away from the door |
+| Wheelchair users | 2 of 2 at an accessible table |
+| Late family of six | All six seated together, 9 of 388 existing guests moved |
+| Impossible request | Refused, with both reasons listed |
 
-## Quick start (local, no AWS needed)
+![An impossible request is refused: 16 guests over capacity, and a keep-together family containing a keep-apart pair](assets/impossible-request.png)
+
+## Getting started
+
+You need [Python 3.13](https://www.python.org/downloads/) and [Node.js 22](https://nodejs.org/) or newer. No AWS account is required. Commands are for Windows PowerShell; on macOS or Linux, use `.venv/bin/python` in place of `.venv\Scripts\python`.
 
 ```powershell
-# backend: Python 3.13
+git clone https://github.com/techieRahul17/ShaadiSeater.git
+cd ShaadiSeater
+```
+
+Start the API in one terminal:
+
+```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-dev.txt
-.venv\Scripts\python -m pytest                       # 129 tests
-.venv\Scripts\python scripts\solve_local.py ..\data\seed\wedding_400.json --late ..\data\seed\late_family.json
-.venv\Scripts\python scripts\dev_server.py           # local API on http://localhost:8787
+.venv\Scripts\python scripts\dev_server.py
 ```
 
+Start the interface in a second terminal, from the repository root:
+
 ```powershell
-# frontend: Node 22+ (second terminal)
 cd frontend
-npm install
-npm test
-npm run dev                                          # http://localhost:5173
+npm ci
+npm run dev
 ```
 
-The local dev server implements the exact deployed API contract, so the UI works the
-same against `localhost` and against AWS (switch with `VITE_API_URL`).
+Open <http://localhost:5173>, then:
 
-## Repository layout
+1. Select **Solve** to seat the wedding.
+2. Select a table to see who sits there and why.
+3. Select **Add late family of 6** and watch how few guests move.
+4. Select **Try an impossible request** to see why it is refused.
 
-```
-contract/            Frozen API contract v1.0 (JSON Schema): the source of truth for A and B
-data/seed/           Shared demo data: wedding_400.json, late_family.json, impossible.json
-backend/
-  src/seating/       The solver: models, validation, feasibility, cost, state, greedy, refine, verify, steps
-  src/handlers/      Lambda entry points: api.py (HTTP), workflow.py (one per Step Functions state)
-  src/common/        DynamoDB plan repository (versioned, conflict-safe), HTTP helpers
-  scripts/           generate_seed.py, solve_local.py, dev_server.py
-  tests/unit/        Fast tests per module
-  tests/integration/ Seed-data end-to-end, moto-backed AWS, the real ASL run by a local interpreter, infra wiring
-scripts/             PowerShell: setup-aws-tools, aws-env, smoke-test, package-frontend
-infra/
-  template.yaml      SAM: DynamoDB, 8 Lambdas, Step Functions, API Gateway
-  statemachine/      solve.asl.json
-frontend/            React + Vite + TypeScript: floor view, Solve, late-RSVP and impossible-request demos
-```
+The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
-## Tests
-
-| Suite | What it proves |
-|---|---|
-| `backend/tests/unit` | Every edge case in the plan: duplicates, one-way keep-apart, over capacity, accessible shortfall, oversized families, contradictions, locks, the incremental cost always matching a from-scratch recompute, determinism, time budget, churn cap |
-| `backend/tests/integration` | The 400-guest demo claims (seated in seconds, all three signature constraints, late family moves only a handful, cancellations move nobody, impossible request refused with reasons); DynamoDB versioning and conflicts via moto; **the real `solve.asl.json` executed against the real Lambda handlers** with the 256 KB payload limit checked; SAM template ↔ ASL ↔ handler wiring |
-| `frontend/src/**/*.test.ts(x)` | API client polling, errors and latest-version lookup, plan helpers, floor view rendering |
-| `scripts/smoke-test.ps1` | The deployed API end to end: solve, late RSVP, stale-save conflict, impossible request, errors |
-
-CI (`.github/workflows/ci.yml`) runs the backend and frontend suites on every pull request. The smoke test is run by hand after a deploy.
-
-## Deploy
-
-You need an AWS account and an IAM user allowed to create the stack. From PowerShell in the repo root:
+To run the solver with no server at all, from `backend`:
 
 ```powershell
-.\scripts\setup-aws-tools.ps1      # once: AWS CLI + SAM CLI into .tools\ (no admin, nothing on C:)
-. .\scripts\aws-env.ps1            # every new window
-aws configure                       # once: deploy user's access key, region ap-south-1
-cd infra; sam build; sam deploy; cd ..
-.\scripts\smoke-test.ps1           # 13 checks against the live API
-.\scripts\package-frontend.ps1     # frontend-dist.zip for Amplify "Deploy without Git"
+.venv\Scripts\python scripts\solve_local.py ..\data\seed\wedding_400.json --late ..\data\seed\late_family.json
 ```
 
-Upload `frontend-dist.zip` in the Amplify console (**Create new app → Deploy without Git**), or connect the
-repo with app root `frontend` and `VITE_API_URL` set to the `ApiUrl` stack output. Then redeploy the backend with
-`AllowedOrigin` set to the Amplify URL to lock down CORS.
+## Architecture
 
-## Roadmap
+```mermaid
+flowchart LR
+    UI["React app<br/>(Amplify Hosting)"] -->|"POST /solve<br/>GET /plan/{jobId}"| GW["API Gateway"]
+    GW --> API["API Lambdas"]
+    API -->|"start and check a solve"| SFN
+    API -->|"read latest plan"| DB[("DynamoDB<br/>versioned plans")]
 
-v1 (this weekend) is the line we don't cross: core solve, floor view, the three
-constraints, the stable late-RSVP re-solve and the infeasibility report.
-Next: drag-a-guest repair, "why is this guest here", printable place cards,
-guest self-RSVP links, a warmth heatmap, plan compare, weight sliders, a catering rollup.
+    subgraph SFN["Step Functions workflow"]
+        direction TB
+        V["Validate input"] --> F["Check feasibility"]
+        F --> G["Greedy seed"]
+        G --> R["Refine in parallel<br/>(one Lambda per try)"]
+        R --> S["Verify and save"]
+        V -. "invalid" .-> P["Report problems"]
+        F -. "impossible" .-> P
+        G -. "cannot place" .-> P
+    end
+
+    S --> DB
+```
+
+| Service | Why it is here |
+|---|---|
+| **Step Functions** | Runs the solve as visible, retryable steps. A Map state runs several searches in parallel and the best result wins. |
+| **Lambda** | Runs each step on arm64 with Python 3.13. The refine function gets a full vCPU. |
+| **DynamoDB** | Stores every plan version. A conditional write rejects stale saves. |
+| **API Gateway** | Exposes a small, throttled REST API. A solve returns a job id at once and the client polls for the result. |
+| **Amplify Hosting** | Serves the static React build. |
+
+Everything except the frontend hosting is defined in [`infra/template.yaml`](infra/template.yaml) and deploys to `ap-south-1` (Mumbai).
+
+## How the solver works
+
+The solver is plain Python with no third-party dependencies. It treats some rules as unbreakable and optimises the rest.
+
+| Hard rules, never broken | Goals, optimised by weight |
+|---|---|
+| A table never exceeds its capacity | Guests who need warmth sit at warm tables |
+| Wheelchair users sit at accessible tables | Those guests also stay away from the door |
+| Keep-apart pairs never share a table | Friend groups stay together where possible |
+| Keep-together families share one table | Tables fill evenly |
+| Locked guests stay where they are | On a re-solve, seated guests stay put |
+
+1. **Validate.** Reject duplicates, unknown references and guests listed in two families. Keep-apart rules are made mutual even if only one side declares them.
+2. **Check feasibility.** Look for shortfalls and contradictions before seating anyone: too few seats, too few accessible seats, a family larger than any table, or a family that must sit together but contains a keep-apart pair.
+3. **Seed.** Place the hardest guests first and make room by moving easy ones when tables are tight. This gives a valid plan to improve on.
+4. **Refine.** Improve the plan with simulated annealing, moving or swapping groups between tables. Several searches run from different random seeds.
+5. **Verify.** Re-check every hard rule with separate code that shares nothing with the search. A plan that fails is never saved or shown.
+
+**Late RSVPs** start from the saved plan and add a cost for each seated guest who changes table, capped by `maxChurn`. A late guest who needs warmth and would be left in the cold carries a larger penalty, so a grandmother who replies late still gets a warm seat at the price of a few moves.
+
+**Repeatable results.** The same request gives the same plan, because the random seeds are fixed and the search stops on an iteration count. A time budget acts as a safety net; if a slow machine reaches it, the plan is still valid but may differ between runs.
+
+The weights are in [`backend/src/seating/cost.py`](backend/src/seating/cost.py).
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /solve` | Start a solve and return a job id |
+| `GET /plan/{jobId}` | Poll the job for its plan or its list of problems |
+| `GET /events/{eventId}/plan` | Fetch the latest saved plan for an event |
+
+A minimal request:
+
+```json
+{
+  "eventId": "demo",
+  "tables": [
+    { "id": "T1", "capacity": 8, "warmth": 9, "accessible": true, "zone": "fireplace" },
+    { "id": "T2", "capacity": 8, "warmth": 2, "zone": "door" }
+  ],
+  "guests": [
+    { "id": "G1", "name": "Dadi", "elderly": true, "rsvp": "yes" },
+    { "id": "G2", "name": "Ramesh", "keepApart": ["G3"], "rsvp": "yes" },
+    { "id": "G3", "name": "Suresh", "rsvp": "yes" }
+  ]
+}
+```
+
+See the [API reference](contract/README.md) for every field, status and error, and the JSON Schemas beside it for the formal contract.
+
+## Testing
+
+```powershell
+cd backend
+.venv\Scripts\python -m pytest
+```
+
+```powershell
+cd frontend
+npm test
+```
+
+| Suite | Covers |
+|---|---|
+| Backend unit tests | Validation, feasibility, cost, search, verification and the edge cases of each |
+| Backend integration tests | The 400-guest demo end to end, DynamoDB versioning against a mocked AWS, and the real Step Functions definition run locally against the real Lambda handlers |
+| Frontend tests | API client, plan logic and floor plan rendering |
+| Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
+
+There are 144 backend tests with 95% coverage, and 18 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+
+## Deploying to AWS
+
+You need an AWS account and an IAM identity allowed to create the stack. Deployed resources may incur charges.
+
+**1. Install the tools.** From the repository root in PowerShell, this installs the AWS and SAM CLIs into a local `.tools` folder without administrator rights:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\setup-aws-tools.ps1
+```
+
+**2. Load the tools and sign in.** Run the first command in every new PowerShell window. Run the second once, with region `ap-south-1`:
+
+```powershell
+. .\scripts\aws-env.ps1
+aws configure
+```
+
+**3. Deploy the backend:**
+
+```powershell
+cd infra
+sam build
+sam deploy
+cd ..
+```
+
+**4. Check the live API:**
+
+```powershell
+.\scripts\smoke-test.ps1
+```
+
+**5. Publish the frontend.** This builds it against the deployed API and writes `frontend-dist.zip`:
+
+```powershell
+.\scripts\package-frontend.ps1
+```
+
+In the Amplify console, choose **Create new app**, then **Deploy without Git**, and upload the zip. To deploy on every push instead, connect the repository, set the app root to `frontend`, and set `VITE_API_URL` to the stack's `ApiUrl` output.
+
+**6. Restrict cross-origin access.** In `infra/samconfig.toml`, change `AllowedOrigin` from `*` to your Amplify URL with no trailing slash, then repeat step 3.
+
+To remove the backend, run `sam delete` from `infra`. This also deletes the saved plans.
+
+## Project structure
+
+```text
+assets/               Screenshots used in this README
+backend/
+  src/seating/        The solver, with no AWS code
+  src/handlers/       Lambda entry points for the API and the workflow
+  src/common/         Plan storage and HTTP helpers
+  scripts/            Local server, command-line solver, seed data generator
+  tests/              Unit and integration tests
+contract/             API reference and JSON Schemas
+data/seed/            Demo wedding, late family and impossible request
+frontend/             React, TypeScript and Vite
+infra/                SAM template and Step Functions definition
+scripts/              AWS setup, smoke test and frontend packaging
+```
+
+## Limitations and roadmap
+
+Current limitations:
+
+- Plans are valid and good, but not proven optimal. The search is a heuristic, not an exact solver.
+- In rare, very tight rooms the solver may fail to find a plan that does exist. It reports this as `COULD_NOT_PLACE`.
+- There are no user accounts. Anyone with the API URL and an event id can read or update that event's plan, so use made-up names until authentication is added.
+- The interface runs the included demo wedding. Other guest lists go through the API.
+
+Planned next:
+
+- Upload a guest list and edit constraints in the browser
+- Drag a guest to another table and let the solver repair around them
+- Printable place cards and a catering summary per table
+- Self-service RSVP links for guests
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and the rules that keep the solver and the contract safe to change.
 
 ## AI tools used
 
-<!-- Required by the Winter Hacks rules: list every AI coding tool you used. -->
-- Claude Code (Anthropic): scaffolding, solver, tests and infrastructure templates.
+Claude Code (Anthropic) was used for scaffolding, the solver, the frontend, tests, infrastructure templates and documentation.
+
+## License
+
+Released under the [MIT License](LICENSE).

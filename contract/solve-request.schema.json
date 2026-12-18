@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shaadi-seating-solver/contract/solve-request.schema.json",
   "title": "SolveRequest",
-  "description": "Body of POST /solve. Frozen contract v1.0: change only with all three of us agreeing.",
+  "description": "Body of POST /solve. Frozen contract v1.0: change only with the whole team's agreement.",
   "type": "object",
   "required": ["eventId", "tables", "guests"],
   "properties": {

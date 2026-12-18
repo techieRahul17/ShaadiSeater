@@ -1,0 +1,71 @@
+# API reference (contract v1.0)
+
+The JSON Schemas in this folder are the source of truth, and the backend tests validate requests and responses against them.
+
+- [`solve-request.schema.json`](solve-request.schema.json): the body of `POST /solve`
+- [`job-result.schema.json`](job-result.schema.json): the body returned by `GET /plan/{jobId}`
+
+The base URL is the `ApiUrl` output of the deployed stack, or `http://localhost:8787` for the local development server.
+
+## POST /solve
+
+Starts a solve and returns at once. The work runs in Step Functions.
+
+```json
+{
+  "eventId": "demo-wedding",
+  "mode": "full",
+  "baseVersion": 0,
+  "tables": [
+    { "id": "T01", "name": "Table 1", "capacity": 10, "warmth": 9, "accessible": true, "zone": "fireplace", "x": 2, "y": 2 }
+  ],
+  "parties": [{ "id": "P001", "name": "Sharma family", "keepTogether": true }],
+  "guests": [
+    { "id": "G0001", "name": "Dadaji Sharma", "partyId": "P001", "elderly": true, "rsvp": "yes" },
+    { "id": "G0002", "name": "Meera Sharma", "partyId": "P001", "rsvp": "yes" }
+  ],
+  "options": { "tries": 4, "seed": 42, "iterations": 60000, "timeBudgetMs": 8000, "maxChurn": 12 }
+}
+```
+
+Only `eventId`, `tables` and `guests` are required.
+
+| Field | Meaning |
+|---|---|
+| `mode` | `full` plans from scratch. `incremental` repairs the previous plan and moves as few guests as possible. |
+| `baseVersion` | The plan version the client last saw, or `0` for a new event. The save is rejected if a newer version exists. |
+| `tables[].warmth` | `0` (by the door) to `10` (by the fireplace). `7` and above counts as warm. |
+| `tables[].zone` | Free text. `door` marks the draught zone. |
+| `parties[].keepTogether` | `true` makes sitting together a hard rule. `false` makes it a preference. |
+| `guests[].rsvp` | `yes`, `pending` (seated, flagged as tentative) or `no` (not seated). Defaults to `pending`. |
+| `guests[].name` | Leave empty for an unnamed plus-one. The seat is held, and keep-apart rules on it are ignored. |
+| `guests[].keepApart` | Guest ids. Listing the rule on one side is enough. |
+| `guests[].locked`, `guests[].tableId` | Together, pin a guest to a table. |
+| `previousAssignments` | Incremental mode only. Maps guest id to table id. If omitted, the guests' `tableId` values are used, then the saved plan at `baseVersion`. |
+
+| Response | When |
+|---|---|
+| `202` | Accepted: `{ "jobId": "...", "status": "RUNNING", "pollUrl": "/plan/..." }` |
+| `400` | The body is missing, is not a JSON object, or has no `eventId` |
+| `413` | The body is larger than 250 KB |
+
+## GET /plan/{jobId}
+
+Poll about every 700 ms until `status` is no longer `RUNNING`.
+
+| `status` | Meaning | What the client should do |
+|---|---|---|
+| `RUNNING` | Still solving | Keep polling |
+| `SOLVED` | `plan` holds the verified result and `version` its saved version | Show the plan |
+| `INVALID` | The data is malformed: duplicates, unknown ids, wrong types | Show `problems` |
+| `INFEASIBLE` | No valid plan is possible, or none could be found | Show `problems` |
+| `CONFLICT` | Someone saved a newer version first | Load the latest plan and solve again |
+| `FAILED` | Unexpected error | Let the user retry |
+
+Every entry in `problems` and `warnings` has a `code`, a readable `message` and a `severity`, and may list `guestIds`, `tableIds` or `partyIds`.
+
+The plan contains `assignments` (guest id to table id), `tables`, `moved`, `newlySeated`, `removed` and `stats`.
+
+## GET /events/{eventId}/plan
+
+Returns the latest saved plan as `{ "eventId", "version", "createdAt", "plan", "request" }`, or `404` if the event has none.
