@@ -9,7 +9,7 @@ Built for **Winter Hacks** (WeMakeDevs and AWS Builder Center) on AWS Lambda, St
 
 ![Floor plan after a late family of six is added: nine guests moved, every constraint still met](assets/late-rsvp.png)
 
-*The room after a late family of six is added. Table colour runs from cold at the door to warm at the fireplace. New guests are green and the nine who moved are ringed in black.*
+*The hall from above, after a late family of six is added. The floor colour is each table's warmth, from night blue at the door to marigold at the fireplace. New guests are green, and arrows trace the nine who moved.*
 
 ## Contents
 
@@ -77,10 +77,10 @@ npm run dev
 
 Open <http://localhost:5173>, then:
 
-1. Select **Solve** to seat the wedding.
-2. Select a table to see who sits there and why.
-3. Select **Add late family of 6** and watch how few guests move.
-4. Select **Try an impossible request** to see why it is refused.
+1. Select **Seat everyone** to seat the wedding.
+2. Select a table to see who sits there and why, or use **Find a guest** to look someone up.
+3. Select **Add a late family of six** and follow the arrows to see how few guests move.
+4. Select **Try an impossible list** to see why it is refused.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
@@ -190,10 +190,10 @@ npm test
 |---|---|
 | Backend unit tests | Validation, feasibility, cost, search, verification and the edge cases of each |
 | Backend integration tests | The 400-guest demo end to end, DynamoDB versioning against a mocked AWS, and the real Step Functions definition run locally against the real Lambda handlers |
-| Frontend tests | API client, plan logic and floor plan rendering |
+| Frontend tests | API client, plan logic, the floor plan, guest search and the three demo flows |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 144 backend tests with 95% coverage, and 18 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 144 backend tests with 95% coverage, and 27 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 
