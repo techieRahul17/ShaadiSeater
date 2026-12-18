@@ -11,6 +11,6 @@
 ## Checklist
 
 - [ ] `pytest` passes in `backend/` (and `npm test` in `frontend/` if touched)
-- [ ] The API contract (`contract/`, `docs/CONTRACT.md`) is unchanged, **or** all three of us agreed to the change
+- [ ] The API contract (`contract/`) is unchanged, **or** all three of us agreed to the change
 - [ ] No AWS keys, tokens or `.env` files added
 - [ ] Screenshot or GIF attached for UI changes
