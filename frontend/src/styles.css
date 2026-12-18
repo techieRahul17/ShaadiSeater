@@ -3,7 +3,7 @@
   --muted: #6b7385;
   --paper: #fbf8f3;
   --line: #e4ddd1;
-  --marigold: #e8a33d;
+  --warm-guest: #c4510f;
   --maroon: #8c2f39;
   --frost: #dbe8f5;
   --ok: #2f7d4f;
@@ -50,10 +50,10 @@ h3 { margin: 0 0 4px; font-size: 1rem; }
   text-transform: uppercase; letter-spacing: 0.08em; padding: 2px;
 }
 .floor__door { top: 0; background: var(--frost); color: #3d6b99; border-radius: 6px; }
-.floor__fire { bottom: 0; background: #fbe3c4; color: #9a5b12; border-radius: 6px; }
+.floor__fire { bottom: 0; background: #fbe3c4; color: #8a4d0c; border-radius: 6px; }
 
 .table {
-  position: absolute; width: 112px; min-height: 96px; border-radius: 50%;
+  position: absolute; width: 112px; height: 96px; border-radius: 50%;
   border: 2px solid rgba(29, 36, 51, 0.15); padding: 14px 10px 10px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit;
   transition: transform 120ms ease, box-shadow 120ms ease;
@@ -67,8 +67,8 @@ h3 { margin: 0 0 4px; font-size: 1rem; }
 .table__count--full { color: var(--ink); font-weight: 600; }
 .table__chips { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; max-width: 84px; }
 
-.chip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #9aa3b5; }
-.chip--warm { background: var(--marigold); }
+.chip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #8b94a7; }
+.chip--warm { background: var(--warm-guest); }
 .chip--wheel { background: #3d6bd1; }
 .chip--apart { box-shadow: 0 0 0 2px var(--maroon); }
 .chip--tentative { opacity: 0.55; }
@@ -78,6 +78,8 @@ h3 { margin: 0 0 4px; font-size: 1rem; }
 @media (prefers-reduced-motion: reduce) { .chip--moved { animation: none; } }
 
 .side { display: flex; flex-direction: column; gap: 12px; }
-.legend { font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.legend { list-style: none; margin: 0; padding: 0; font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.legend li { white-space: nowrap; }
+.legend .chip { margin-right: 3px; }
 .detail ul { padding-left: 18px; margin: 8px 0; font-size: 0.9rem; }
 footer { margin-top: 18px; font-size: 0.75rem; }

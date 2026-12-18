@@ -2,12 +2,13 @@ import type { Guest, Party, Plan, SolveRequest, Table } from "../api/types";
 
 export const WARM_TARGET = 7;
 
-/** 0 (door, icy blue) .. 10 (fireplace, marigold). */
+/** 0 (door, icy blue) .. 5 (cream) .. 10 (fireplace, marigold). */
 export function warmthColor(warmth: number): string {
   const w = Math.max(0, Math.min(10, warmth));
-  const hue = 210 - (w / 10) * 175; // 210 blue -> 35 amber
-  const light = 88 - (w / 10) * 18;
-  return `hsl(${hue.toFixed(0)} 70% ${light.toFixed(0)}%)`;
+  // Fade through cream rather than around the colour wheel, which would turn mid-room tables green.
+  const cold = w < 5;
+  const strength = Math.abs(w - 5) / 5;
+  return `hsl(${cold ? 210 : 35} ${(45 + 40 * strength).toFixed(0)}% ${(95 - (cold ? 13 : 23) * strength).toFixed(0)}%)`;
 }
 
 export interface GuestChip {

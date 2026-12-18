@@ -47,6 +47,17 @@ describe("FloorView", () => {
     expect(screen.getByTestId("chip-B")).toHaveClass("chip--moved");
   });
 
+  it("spreads columns across the full width so no table is cut off", () => {
+    render(<FloorView tables={tables} />);
+    expect(screen.getByTestId("table-T01").style.left).toBe("calc(0% + 0px)");
+    expect(screen.getByTestId("table-T02").style.left).toBe("calc(100% - 112px)");
+  });
+
+  it("renders an empty room", () => {
+    render(<FloorView tables={[]} />);
+    expect(screen.getByRole("group", { name: "Floor plan" }).style.height).toBe("176px");
+  });
+
   it("reports the clicked table", () => {
     const onSelect = vi.fn();
     render(<FloorView tables={tables} onSelect={onSelect} />);

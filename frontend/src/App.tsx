@@ -12,6 +12,15 @@ const wedding = weddingSeed as SolveRequest;
 const impossible = impossibleSeed as SolveRequest;
 const late = lateFamily as Pick<SolveRequest, "guests" | "parties">;
 
+const LEGEND = [
+  ["warm", "needs warmth"],
+  ["wheel", "wheelchair"],
+  ["apart", "keep-apart"],
+  ["tentative", "RSVP pending"],
+  ["moved", "moved"],
+  ["new", "new"],
+] as const;
+
 export default function App() {
   const [request, setRequest] = useState<SolveRequest>(wedding);
   const [result, setResult] = useState<JobResult | null>(null);
@@ -126,11 +135,13 @@ export default function App() {
           <FloorView tables={views} selected={selected} onSelect={setSelected} />
         </div>
         <aside className="side">
-          <div className="legend">
-            <span className="chip chip--warm" /> needs warmth <span className="chip chip--wheel" /> wheelchair{" "}
-            <span className="chip chip--apart" /> keep-apart <span className="chip chip--moved" /> moved{" "}
-            <span className="chip chip--new" /> new
-          </div>
+          <ul className="legend" aria-label="Legend">
+            {LEGEND.map(([modifier, label]) => (
+              <li key={modifier}>
+                <span className={`chip chip--${modifier}`} /> {label}
+              </li>
+            ))}
+          </ul>
           {selectedView ? <TableDetail table={selectedView} /> : <p className="muted">Click a table to see who sits there and why.</p>}
           {(result?.warnings?.length ?? 0) > 0 && (
             <ul className="warnings">
