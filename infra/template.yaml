@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Shaadi Seating Solver - API Gateway + Lambda + Step Functions + DynamoDB.
-  Deploy to ap-south-1 (Mumbai): see docs/AWS_SETUP.md.
+  Deploy to ap-south-1 (Mumbai); see README.md.
 
 Parameters:
   AllowedOrigin:
