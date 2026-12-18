@@ -18,6 +18,7 @@ import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -83,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = JOBS.get(m.group(1))
             return self._send(200, job) if job else self._error(404, "NOT_FOUND", "No such job")
         if m := re.fullmatch(r"/events/([^/]+)/plan", self.path):
-            record = REPO.latest(m.group(1))
+            record = REPO.latest(unquote(m.group(1)))
             return self._send(200, record) if record else self._error(404, "NOT_FOUND", "No saved plan")
         if self.path == "/health":
             return self._send(200, {"ok": True})
@@ -94,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Local stand-in for the AWS API")
     ap.add_argument("--port", type=int, default=8787)
     args = ap.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

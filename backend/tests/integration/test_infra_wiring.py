@@ -79,6 +79,18 @@ def test_api_routes_match_the_contract(template):
     assert routes == {("POST", "/solve"), ("GET", "/plan/{jobId}"), ("GET", "/events/{eventId}/plan")}
 
 
+def test_refine_lambda_outlives_the_largest_time_budget(template, schemas):
+    longest = schemas["solve-request"]["$defs"]["options"]["properties"]["timeBudgetMs"]["maximum"] / 1000
+    assert template["Resources"]["RefineFunction"]["Properties"]["Timeout"] > longest
+
+
+def test_public_api_is_throttled_and_gateway_errors_carry_cors(template):
+    api = template["Resources"]["SeatingApi"]["Properties"]
+    assert api["MethodSettings"][0]["ThrottlingRateLimit"] > 0
+    for kind in ("DEFAULT_4XX", "DEFAULT_5XX"):
+        assert "Access-Control-Allow-Origin" in api["GatewayResponses"][kind]["ResponseParameters"]["Headers"]
+
+
 def test_plans_table_keys_match_repository(template):
     keys = template["Resources"]["PlansTable"]["Properties"]["KeySchema"]
     assert [(k["AttributeName"], k["KeyType"]) for k in keys] == [("eventId", "HASH"), ("version", "RANGE")]

@@ -71,7 +71,7 @@ Resources:
       Handler: handlers.workflow.refine_handler
       Description: Step 4 - local search from one random seed (run N in parallel)
       MemorySize: 1769 # = 1 full vCPU
-      Timeout: 60
+      Timeout: 90 # longer than the largest timeBudgetMs (60 s), so a slow search still returns its best plan
 
   FinalizeFunction:
     Type: AWS::Serverless::Function
@@ -111,6 +111,23 @@ Resources:
         AllowOrigin: !Sub "'${AllowedOrigin}'"
         AllowHeaders: "'Content-Type'"
         AllowMethods: "'GET,POST,OPTIONS'"
+      # The API is public, so cap how fast anyone can start solves.
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 50
+          ThrottlingBurstLimit: 100
+      # Errors raised by API Gateway itself (throttled, timed out) need CORS headers too,
+      # or the browser reports them as an unexplained network failure.
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
 
   ApiSolveFunction:
     Type: AWS::Serverless::Function

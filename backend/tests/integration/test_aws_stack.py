@@ -155,6 +155,19 @@ def test_post_solve_starts_an_execution(state_machine, wedding):
     assert res["headers"]["Access-Control-Allow-Origin"]
 
 
+def test_non_latin_names_do_not_inflate_the_workflow_input(state_machine):
+    from handlers.api import solve_handler
+
+    body = {"eventId": "e", "tables": [], "guests": [{"id": f"G{i}", "name": "\u0926\u093e\u0926\u0940 \u0936\u0930\u094d\u092e\u093e" * 5} for i in range(1000)]}
+    raw = json.dumps(body, ensure_ascii=False)
+    res = solve_handler({"body": raw})
+    assert res["statusCode"] == 202
+    sfn = boto3.client("stepfunctions", region_name=REGION)
+    sent = sfn.describe_execution(executionArn=f"{state_machine.replace(':stateMachine:', ':execution:')}:{json.loads(res['body'])['jobId']}")["input"]
+    assert json.loads(sent) == body
+    assert len(sent.encode("utf-8")) <= len(raw.encode("utf-8"))
+
+
 @pytest.mark.parametrize(
     "event,status",
     [

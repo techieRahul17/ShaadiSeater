@@ -7,6 +7,7 @@ seated is the job of ``feasibility.py``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -38,7 +39,18 @@ def _is_int(value: Any) -> bool:
 
 
 def _num_or_none(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    """Finite numbers only: Python's JSON parser accepts NaN and Infinity, browsers don't."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _is_optional_id(value: Any) -> bool:
+    return value is None or isinstance(value, str)
 
 
 def _clamp_int(raw: dict, key: str, default: int, lo: int, hi: int, problems: list[Problem]) -> int:
@@ -122,7 +134,11 @@ def _parse_parties(raw: Any, problems: list[Problem]) -> tuple[list[Party], dict
             continue
         seen.add(pid)
         parties.append(Party(id=pid, name=str(p.get("name") or pid), keep_together=bool(p.get("keepTogether", False))))
-        for gid in p.get("members") or []:
+        members = p.get("members") or []
+        if not isinstance(members, list) or not all(isinstance(m, str) for m in members):
+            problems.append(error("INVALID_PARTY", f"Party {pid}: members must be a list of guest ids", party_ids=[pid]))
+            continue
+        for gid in (m.strip() for m in members):
             if gid in member_of and member_of[gid] != pid:
                 problems.append(
                     error(
@@ -160,7 +176,12 @@ def _parse_guests(
             continue
         seen.add(gid)
 
-        party_id = g.get("partyId") or None
+        party_id, table_id = g.get("partyId"), g.get("tableId")
+        if not _is_optional_id(party_id) or not _is_optional_id(table_id):
+            problems.append(error("INVALID_GUEST", f"Guest {gid}: partyId and tableId must be strings or null", guest_ids=[gid]))
+            continue
+        party_id = (party_id or "").strip() or None
+        table_id = (table_id or "").strip() or None
         listed = member_of.get(gid)
         if party_id and listed and listed != party_id:
             problems.append(
@@ -211,7 +232,6 @@ def _parse_guests(
             )
             apart = []
 
-        table_id = g.get("tableId") or None
         locked = bool(g.get("locked", False))
         if table_id is not None and table_id not in table_ids:
             problems.append(error("UNKNOWN_TABLE", f"Guest {gid} is seated at unknown table {table_id}", guest_ids=[gid]))

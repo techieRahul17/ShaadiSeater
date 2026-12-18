@@ -50,7 +50,9 @@ def solve_handler(event: dict, context: object = None) -> dict:
     _sfn().start_execution(
         stateMachineArn=os.environ["STATE_MACHINE_ARN"],
         name=job_id,
-        input=json.dumps(body, separators=(",", ":")),
+        # Keep Hindi, Tamil, ... names as UTF-8: \uXXXX escapes would double their size and could
+        # push a request that passed the body-size check over the Step Functions input limit.
+        input=json.dumps(body, separators=(",", ":"), ensure_ascii=False),
     )
     return respond(202, {"jobId": job_id, "status": "RUNNING", "pollUrl": f"/plan/{job_id}"})
 

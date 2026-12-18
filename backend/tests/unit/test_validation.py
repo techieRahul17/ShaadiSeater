@@ -1,3 +1,5 @@
+import pytest
+
 from builders import gst, pty, req, tbl
 from seating.models import MODE_FULL, MODE_INCREMENTAL
 from seating.validation import MAX_GUESTS, event_to_request, parse_request
@@ -197,3 +199,29 @@ def test_event_to_request_round_trips():
     again, errors, _ = parse_request(event_to_request(event))
     assert errors == []
     assert again == event
+
+
+@pytest.mark.parametrize("members", [5, "A", [["A"]], {"A": 1}])
+def test_malformed_party_members_are_reported_not_raised(members):
+    _, errors, _ = parse_request(req([tbl("T1")], [gst("A")], [pty("P1", members=members)]))
+    assert codes(errors) == ["INVALID_PARTY"]
+
+
+@pytest.mark.parametrize("field", ["partyId", "tableId"])
+def test_non_string_guest_references_are_reported_not_raised(field):
+    _, errors, _ = parse_request(req([tbl("T1")], [{"id": "A", "name": "A", field: ["X"]}]))
+    assert codes(errors) == ["INVALID_GUEST"]
+
+
+def test_ids_are_trimmed_in_references_too():
+    r = req([tbl(" T1 ")], [gst("A", " P1 ", tableId=" T1 "), gst("B")], [pty(" P1 ", members=["A", " B "])])
+    event, errors, _ = parse_request(r)
+    assert errors == []
+    assert [(g.party_id, g.table_id) for g in event.guests] == [("P1", "T1"), ("P1", None)]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 10**400, True, "3"])
+def test_unusable_table_coordinates_are_dropped(value):
+    event, errors, _ = parse_request(req([{**tbl("T1"), "x": value, "y": 2}], [gst("A")]))
+    assert errors == []
+    assert event.tables[0].x is None and event.tables[0].y == 2.0
