@@ -85,6 +85,18 @@ describe("withLateGuests", () => {
   });
 });
 
+describe("keep-apart markers", () => {
+  it("marks both guests when only one lists the rule", () => {
+    const pair: SolveRequest = {
+      eventId: "e",
+      tables: [{ id: "T", capacity: 3 }],
+      guests: [{ id: "A", keepApart: ["B"] }, { id: "B" }, { id: "C" }],
+    };
+    const [view] = tableViews(pair, { ...plan, assignments: { A: "T", B: "T", C: "T" } });
+    expect(view.guests.map((g) => g.keepApart)).toEqual([true, true, false]);
+  });
+});
+
 describe("moveGroups", () => {
   it("groups guests by journey with the biggest group first", () => {
     const moved = [

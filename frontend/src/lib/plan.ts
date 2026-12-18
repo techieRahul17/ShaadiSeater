@@ -61,6 +61,8 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
   const parties = new Map((request.parties ?? []).map((p) => [p.id, p]));
   const moved = new Map((plan?.moved ?? []).map((m) => [m.guestId, m.from]));
   const fresh = new Set(plan?.newlySeated ?? []);
+  // The rule is mutual even when only one of the two guests lists it.
+  const apart = new Set(request.guests.flatMap((g) => (g.keepApart?.length ? [g.id, ...g.keepApart] : [])));
   const byTable = new Map<string, string[]>();
   for (const [gid, tid] of Object.entries(plan?.assignments ?? {})) {
     byTable.set(tid, [...(byTable.get(tid) ?? []), gid]);
@@ -83,7 +85,7 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
         elderly: !!g.elderly,
         wheelchair: !!g.wheelchair,
         warmthPriority: !!g.warmthPriority,
-        keepApart: (g.keepApart ?? []).length > 0,
+        keepApart: apart.has(gid),
         tentative: g.rsvp === "pending" || g.rsvp === undefined,
         moved: moved.has(gid),
         isNew: fresh.has(gid),
