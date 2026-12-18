@@ -1,0 +1,159 @@
+{
+  "Comment": "Shaadi Seating Solver: validate -> feasibility -> greedy seed -> parallel refine (best of N) -> verify and save. Always ends with a valid plan or a clear list of problems.",
+  "StartAt": "ValidateInput",
+  "States": {
+    "ValidateInput": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ValidateFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "SolverError" }],
+      "Next": "IsValid"
+    },
+    "IsValid": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.ok", "BooleanEquals": false, "Next": "ReportProblems" }],
+      "Default": "CheckFeasibility"
+    },
+    "CheckFeasibility": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${FeasibilityFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "SolverError" }],
+      "Next": "IsFeasible"
+    },
+    "IsFeasible": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.ok", "BooleanEquals": false, "Next": "ReportProblems" }],
+      "Default": "GreedySeed"
+    },
+    "GreedySeed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${SeedFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "SolverError" }],
+      "Next": "SeedPlaced"
+    },
+    "SeedPlaced": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.ok", "BooleanEquals": false, "Next": "ReportProblems" }],
+      "Default": "ParallelRefine"
+    },
+    "ParallelRefine": {
+      "Type": "Map",
+      "ItemsPath": "$.tries",
+      "MaxConcurrency": 8,
+      "ItemSelector": {
+        "request.$": "$.request",
+        "seedAssignments.$": "$.seedAssignments",
+        "seed.$": "$$.Map.Item.Value.seed"
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": { "Mode": "INLINE" },
+        "StartAt": "RefineTry",
+        "States": {
+          "RefineTry": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${RefineFunctionArn}",
+              "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Retry": [
+              {
+                "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+                "IntervalSeconds": 1,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.candidates",
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "SolverError" }],
+      "Next": "VerifyAndSave"
+    },
+    "VerifyAndSave": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${FinalizeFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "SolverError" }],
+      "End": true
+    },
+    "ReportProblems": {
+      "Type": "Pass",
+      "Parameters": {
+        "status.$": "$.status",
+        "eventId.$": "$.meta.eventId",
+        "problems.$": "$.problems",
+        "warnings.$": "$.warnings"
+      },
+      "End": true
+    },
+    "SolverError": {
+      "Type": "Pass",
+      "Parameters": {
+        "status": "FAILED",
+        "problems": [
+          {
+            "code": "INTERNAL_ERROR",
+            "message": "The solver hit an unexpected error. Please try again; if it repeats, check the Step Functions execution log.",
+            "severity": "error"
+          }
+        ],
+        "warnings": []
+      },
+      "End": true
+    }
+  }
+}

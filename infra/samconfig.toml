@@ -1,0 +1,22 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "shaadi-seating-solver"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.validate.parameters]
+lint = true
+
+[default.deploy.parameters]
+region = "ap-south-1"
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+confirm_changeset = true
+s3_prefix = "shaadi-seating-solver"
+parameter_overrides = "StageName=\"dev\" AllowedOrigin=\"*\""
+
+[default.sync.parameters]
+watch = true

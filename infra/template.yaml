@@ -1,0 +1,180 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Shaadi Seating Solver - API Gateway + Lambda + Step Functions + DynamoDB.
+  Deploy to ap-south-1 (Mumbai): see docs/AWS_SETUP.md.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: CORS origin for the API. Set to your Amplify URL once the frontend is live.
+  StageName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    CodeUri: ../backend/src
+    MemorySize: 1024
+    Timeout: 30
+    Tracing: Active
+    Environment:
+      Variables:
+        PLANS_TABLE: !Ref PlansTable
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+    Tags:
+      project: shaadi-seating-solver
+
+Resources:
+  # ---------------------------------------------------------------- data
+  PlansTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: eventId, AttributeType: S }
+        - { AttributeName: version, AttributeType: N }
+      KeySchema:
+        - { AttributeName: eventId, KeyType: HASH }
+        - { AttributeName: version, KeyType: RANGE }
+      Tags:
+        - { Key: project, Value: shaadi-seating-solver }
+
+  # ---------------------------------------------------------------- workflow steps
+  ValidateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.workflow.validate_handler
+      Description: Step 1 - validate and normalise the request; load the previous plan for re-solves
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref PlansTable }
+
+  FeasibilityFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.workflow.feasibility_handler
+      Description: Step 2 - is the request possible at all?
+
+  SeedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.workflow.seed_handler
+      Description: Step 3 - greedy seed, a valid plan in milliseconds
+
+  RefineFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.workflow.refine_handler
+      Description: Step 4 - local search from one random seed (run N in parallel)
+      MemorySize: 1769 # = 1 full vCPU
+      Timeout: 60
+
+  FinalizeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.workflow.finalize_handler
+      Description: Step 5 - verify every hard rule, keep the best plan, save a new version
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref PlansTable }
+
+  SolveStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: statemachine/solve.asl.json
+      DefinitionSubstitutions:
+        ValidateFunctionArn: !GetAtt ValidateFunction.Arn
+        FeasibilityFunctionArn: !GetAtt FeasibilityFunction.Arn
+        SeedFunctionArn: !GetAtt SeedFunction.Arn
+        RefineFunctionArn: !GetAtt RefineFunction.Arn
+        FinalizeFunctionArn: !GetAtt FinalizeFunction.Arn
+      Tracing:
+        Enabled: true
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref ValidateFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref FeasibilityFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref SeedFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref RefineFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref FinalizeFunction }
+
+  # ---------------------------------------------------------------- HTTP API
+  SeatingApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref StageName
+      TracingEnabled: true
+      Cors:
+        AllowOrigin: !Sub "'${AllowedOrigin}'"
+        AllowHeaders: "'Content-Type'"
+        AllowMethods: "'GET,POST,OPTIONS'"
+
+  ApiSolveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.api.solve_handler
+      Description: POST /solve - start a solve workflow, return a job id
+      MemorySize: 256
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref SolveStateMachine
+      Policies:
+        - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt SolveStateMachine.Name }
+      Events:
+        Solve:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SeatingApi
+            Path: /solve
+            Method: post
+
+  ApiPlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.api.plan_handler
+      Description: GET /plan/{jobId} - poll a solve job
+      MemorySize: 256
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref SolveStateMachine
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: states:DescribeExecution
+              Resource: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${SolveStateMachine.Name}:*"
+      Events:
+        Plan:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SeatingApi
+            Path: /plan/{jobId}
+            Method: get
+
+  ApiLatestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.api.latest_handler
+      Description: GET /events/{eventId}/plan - latest saved plan
+      MemorySize: 256
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref PlansTable }
+      Events:
+        Latest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SeatingApi
+            Path: /events/{eventId}/plan
+            Method: get
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the frontend (VITE_API_URL)
+    Value: !Sub "https://${SeatingApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+  StateMachineArn:
+    Description: Open this in the Step Functions console to watch solves live
+    Value: !Ref SolveStateMachine
+  PlansTableName:
+    Value: !Ref PlansTable
