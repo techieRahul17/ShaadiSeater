@@ -1,0 +1,2 @@
+# Lambda runtime dependencies. Intentionally empty: the solver is pure Python
+# and boto3 ships with the Lambda Python runtime.

@@ -1,0 +1,39 @@
+[project]
+name = "shaadi-seating-solver"
+version = "0.1.0"
+description = "Seating planner for a 400-guest winter wedding: Lambda + Step Functions + DynamoDB"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "scripts", "tests"]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: end-to-end tests (full pipeline on the seed data, moto-backed AWS)",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning:botocore.*",
+]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 150
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM"]
+ignore = ["SIM102", "SIM105", "SIM108", "SIM110", "N818"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["seating", "common", "handlers", "builders", "asl_runner", "cfn"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501"]
