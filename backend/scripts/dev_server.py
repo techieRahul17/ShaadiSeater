@@ -1,0 +1,110 @@
+"""Local stand-in for the AWS API, so the frontend can be built without deploying.
+
+    python scripts/dev_server.py            # http://localhost:8787
+
+Implements the exact contract of the deployed API (docs/CONTRACT.md):
+    POST /solve, GET /plan/{jobId}, GET /events/{eventId}/plan
+Solves run in a background thread so the frontend's polling loop is exercised
+for real. Plans are kept in memory and lost on restart.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from common.http import MAX_BODY_BYTES, cors_headers  # noqa: E402
+from common.plans_repo import InMemoryPlanRepository  # noqa: E402
+from seating import run_pipeline  # noqa: E402
+
+REPO = InMemoryPlanRepository()
+JOBS: dict[str, dict] = {}
+JOBS_LOCK = threading.Lock()
+
+
+def _run_job(job_id: str, body: dict) -> None:
+    try:
+        result = run_pipeline(body, previous_loader=REPO.load_assignments, saver=REPO.save)
+    except Exception as exc:  # mirror the state machine's SolverError branch
+        result = {
+            "status": "FAILED",
+            "problems": [{"code": "INTERNAL_ERROR", "message": str(exc), "severity": "error"}],
+            "warnings": [],
+        }
+    with JOBS_LOCK:
+        JOBS[job_id] = {"jobId": job_id, **result}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, status: int, body: dict) -> None:
+        data = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        for k, v in cors_headers().items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _error(self, status: int, code: str, message: str) -> None:
+        self._send(status, {"status": "ERROR", "problems": [{"code": code, "message": message, "severity": "error"}]})
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self._send(200, {})
+
+    def do_POST(self) -> None:  # noqa: N802
+        if self.path.rstrip("/") != "/solve":
+            return self._error(404, "NOT_FOUND", self.path)
+        length = int(self.headers.get("Content-Length", 0))
+        if length > MAX_BODY_BYTES:
+            return self._error(413, "TOO_LARGE", "Request body too large")
+        try:
+            body = json.loads(self.rfile.read(length) or b"null")
+        except json.JSONDecodeError as exc:
+            return self._error(400, "INVALID_JSON", exc.msg)
+        if not isinstance(body, dict) or not body.get("eventId"):
+            return self._error(400, "INVALID_REQUEST", "eventId is required")
+        job_id = uuid.uuid4().hex
+        with JOBS_LOCK:
+            JOBS[job_id] = {"jobId": job_id, "status": "RUNNING"}
+        threading.Thread(target=_run_job, args=(job_id, body), daemon=True).start()
+        self._send(202, {"jobId": job_id, "status": "RUNNING", "pollUrl": f"/plan/{job_id}"})
+
+    def do_GET(self) -> None:  # noqa: N802
+        if m := re.fullmatch(r"/plan/([0-9a-f]{32})", self.path):
+            with JOBS_LOCK:
+                job = JOBS.get(m.group(1))
+            return self._send(200, job) if job else self._error(404, "NOT_FOUND", "No such job")
+        if m := re.fullmatch(r"/events/([^/]+)/plan", self.path):
+            record = REPO.latest(m.group(1))
+            return self._send(200, record) if record else self._error(404, "NOT_FOUND", "No saved plan")
+        if self.path == "/health":
+            return self._send(200, {"ok": True})
+        self._error(404, "NOT_FOUND", self.path)
+
+    def log_message(self, fmt: str, *args) -> None:
+        sys.stderr.write(f"[dev-api] {self.address_string()} {fmt % args}\n")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8787)
+    args = ap.parse_args()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    print(f"Local seating API on http://localhost:{args.port}  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
