@@ -63,6 +63,18 @@ export async function getJob(jobId: string, opts: ClientOptions): Promise<JobRes
   return body;
 }
 
+/** GET /events/{eventId}/plan -> the latest saved version, or 0 if the event has no plan yet. */
+export async function getLatestVersion(eventId: string, opts: ClientOptions): Promise<number> {
+  const f = opts.fetchImpl ?? fetch;
+  const res = await f(`${opts.baseUrl}/events/${encodeURIComponent(eventId)}/plan`);
+  if (res.status === 404) return 0;
+  const body = (await readJson(res)) as { version?: unknown } | null;
+  if (!res.ok || typeof body?.version !== "number") {
+    throw new ApiError(`Could not read the saved plan for ${eventId} (${res.status})`, res.status, body);
+  }
+  return body.version;
+}
+
 /** Start a solve and poll until it finishes. ``onTick`` gets the elapsed ms on every poll. */
 export async function solveAndWait(
   request: SolveRequest,

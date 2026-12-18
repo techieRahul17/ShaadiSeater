@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, getJob, solveAndWait, startSolve } from "./client";
+import { ApiError, getJob, getLatestVersion, solveAndWait, startSolve } from "./client";
 import type { SolveRequest } from "./types";
 
 const req: SolveRequest = { eventId: "e", tables: [], guests: [] };
@@ -53,5 +53,15 @@ describe("api client", () => {
     await expect(
       solveAndWait(req, { baseUrl: "http://api", fetchImpl, sleep: async () => {}, pollIntervalMs: 1000, timeoutMs: 3000 }),
     ).rejects.toThrow(/did not finish/);
+  });
+
+  it("reads the latest saved version, 0 when the event is new", async () => {
+    const saved = vi.fn().mockResolvedValue(respond(200, { eventId: "demo wedding", version: 3 }));
+    await expect(getLatestVersion("demo wedding", { baseUrl: "http://api", fetchImpl: saved })).resolves.toBe(3);
+    expect(saved).toHaveBeenCalledWith("http://api/events/demo%20wedding/plan");
+    const none = vi.fn().mockResolvedValue(respond(404, { status: "ERROR" }));
+    await expect(getLatestVersion("e", { baseUrl: "http://api", fetchImpl: none })).resolves.toBe(0);
+    const broken = vi.fn().mockResolvedValue(respond(500, { message: "boom" }));
+    await expect(getLatestVersion("e", { baseUrl: "http://api", fetchImpl: broken })).rejects.toBeInstanceOf(ApiError);
   });
 });

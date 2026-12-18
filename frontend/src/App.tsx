@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { apiBaseUrl, solveAndWait } from "./api/client";
+import { apiBaseUrl, getLatestVersion, solveAndWait } from "./api/client";
 import type { JobResult, SolveRequest } from "./api/types";
 import { FloorView } from "./components/FloorView";
 import { TableDetail } from "./components/TableDetail";
@@ -25,12 +25,13 @@ export default function App() {
   const checks = useMemo(() => (plan ? signatureChecks(request, plan) : []), [request, plan]);
   const selectedView = views.find((v) => v.id === selected);
 
-  async function run(label: string, req: SolveRequest) {
+  async function run(label: string, makeRequest: () => SolveRequest | Promise<SolveRequest>) {
     setBusy(label);
     setError(null);
     setElapsed(0);
     const started = performance.now();
     try {
+      const req = await makeRequest();
       const res = await solveAndWait(req, { baseUrl: apiBaseUrl() }, () => setElapsed(performance.now() - started));
       setElapsed(performance.now() - started);
       setRequest(req);
@@ -42,9 +43,14 @@ export default function App() {
     }
   }
 
-  const solve = () => run("Solving", { ...wedding, baseVersion: plan?.version ?? 0 });
-  const addLateFamily = () => plan && run("Re-solving", withLateGuests(request, plan, late));
-  const tryImpossible = () => run("Checking", impossible);
+  // Build on the latest saved version, so a reloaded page doesn't hit CONFLICT on its first Solve.
+  const solve = () =>
+    run("Solving", async () => ({
+      ...wedding,
+      baseVersion: await getLatestVersion(wedding.eventId, { baseUrl: apiBaseUrl() }),
+    }));
+  const addLateFamily = () => plan && run("Re-solving", () => withLateGuests(request, plan, late));
+  const tryImpossible = () => run("Checking", () => impossible);
 
   return (
     <div className="app">
