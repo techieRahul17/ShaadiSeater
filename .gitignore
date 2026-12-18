@@ -1,0 +1,48 @@
+# --- Planning docs (private, not part of the public repo) ---
+*.pdf
+
+# --- Local tool caches (pip/npm temp redirected off C:) ---
+.cache/
+
+docs
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+
+# --- Node / frontend ---
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+frontend/coverage/
+*.local
+
+# --- AWS SAM ---
+.aws-sam/
+samconfig.local.toml
+
+# --- Secrets: never commit these ---
+.env
+.env.*
+!.env.example
+*.pem
+credentials
+credentials.json
+
+# --- Claude Code: personal settings stay local (launch.json is shared) ---
+.claude/settings.local.json
+
+# --- Editors / OS ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
