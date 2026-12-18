@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadi-seating-solver/contract/job-result.schema.json",
+  "title": "JobResult",
+  "description": "Body of GET /plan/{jobId}. Frozen contract v1.0.",
+  "type": "object",
+  "required": ["status"],
+  "properties": {
+    "jobId": { "type": "string" },
+    "status": { "enum": ["RUNNING", "SOLVED", "INVALID", "INFEASIBLE", "CONFLICT", "FAILED"] },
+    "eventId": { "type": ["string", "null"] },
+    "version": { "type": "integer", "minimum": 1 },
+    "plan": { "$ref": "#/$defs/plan" },
+    "problems": { "type": "array", "items": { "$ref": "#/$defs/problem" } },
+    "warnings": { "type": "array", "items": { "$ref": "#/$defs/problem" } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "SOLVED" } } },
+      "then": { "required": ["plan", "version", "problems", "warnings"] }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["INVALID", "INFEASIBLE", "CONFLICT", "FAILED"] } } },
+      "then": { "required": ["problems"], "properties": { "problems": { "minItems": 1 } } }
+    }
+  ],
+  "$defs": {
+    "problem": {
+      "type": "object",
+      "required": ["code", "message", "severity"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "severity": { "enum": ["error", "warning"] },
+        "guestIds": { "type": "array", "items": { "type": "string" } },
+        "tableIds": { "type": "array", "items": { "type": "string" } },
+        "partyIds": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": ["eventId", "mode", "assignments", "tables", "moved", "newlySeated", "removed", "stats", "version"],
+      "properties": {
+        "eventId": { "type": "string" },
+        "mode": { "enum": ["full", "incremental"] },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "integer" },
+        "assignments": { "type": "object", "additionalProperties": { "type": "string" } },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["tableId", "guestIds", "occupied", "capacity", "warmth", "accessible", "zone"],
+            "properties": {
+              "tableId": { "type": "string" },
+              "guestIds": { "type": "array", "items": { "type": "string" } },
+              "occupied": { "type": "integer" },
+              "capacity": { "type": "integer" },
+              "warmth": { "type": "integer" },
+              "accessible": { "type": "boolean" },
+              "zone": { "type": "string" }
+            }
+          }
+        },
+        "moved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["guestId", "from", "to"],
+            "properties": { "guestId": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" } }
+          }
+        },
+        "newlySeated": { "type": "array", "items": { "type": "string" } },
+        "removed": { "type": "array", "items": { "type": "string" } },
+        "stats": {
+          "type": "object",
+          "required": ["cost", "breakdown", "seated", "seats", "churn"],
+          "properties": {
+            "cost": { "type": "number" },
+            "breakdown": {
+              "type": "object",
+              "required": ["warmth", "split", "balance", "churn"],
+              "additionalProperties": { "type": "number" }
+            },
+            "seated": { "type": "integer" },
+            "seats": { "type": "integer" },
+            "churn": { "type": "integer" },
+            "tries": { "type": "integer" },
+            "bestSeed": { "type": ["integer", "null"] },
+            "iterations": { "type": "integer" }
+          }
+        }
+      }
+    }
+  }
+}

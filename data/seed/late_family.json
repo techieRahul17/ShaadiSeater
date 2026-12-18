@@ -1,0 +1,48 @@
+{
+  "parties": [
+    {
+      "id": "P900",
+      "name": "Kapoor family (late RSVP)",
+      "keepTogether": true
+    }
+  ],
+  "guests": [
+    {
+      "id": "G9001",
+      "name": "Naniji Pushpa Kapoor",
+      "partyId": "P900",
+      "elderly": true,
+      "rsvp": "yes"
+    },
+    {
+      "id": "G9002",
+      "name": "Rajiv Kapoor",
+      "partyId": "P900",
+      "rsvp": "yes"
+    },
+    {
+      "id": "G9003",
+      "name": "Anjali Kapoor",
+      "partyId": "P900",
+      "rsvp": "yes"
+    },
+    {
+      "id": "G9004",
+      "name": "Kabir Kapoor",
+      "partyId": "P900",
+      "rsvp": "yes"
+    },
+    {
+      "id": "G9005",
+      "name": "Myra Kapoor",
+      "partyId": "P900",
+      "rsvp": "yes"
+    },
+    {
+      "id": "G9006",
+      "name": "Dev Kapoor",
+      "partyId": "P900",
+      "rsvp": "yes"
+    }
+  ]
+}
