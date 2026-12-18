@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan, SolveRequest } from "../api/types";
-import { signatureChecks, tableViews, warmthColor, withLateGuests } from "./plan";
+import { moveGroups, readableMessage, signatureChecks, tableViews, warmthColor, withLateGuests } from "./plan";
 
 const request: SolveRequest = {
   eventId: "e",
@@ -32,11 +32,11 @@ const plan: Plan = {
 };
 
 describe("warmthColor", () => {
-  it("goes from blue at the door to amber at the fire and clamps", () => {
+  it("goes from night blue at the door to marigold at the fire and clamps", () => {
     expect(warmthColor(0)).toBe(warmthColor(-5));
     expect(warmthColor(10)).toBe(warmthColor(42));
-    expect(warmthColor(0)).toContain("hsl(210");
-    expect(warmthColor(10)).toContain("hsl(35");
+    expect(warmthColor(0)).toBe("rgb(27, 38, 89)");
+    expect(warmthColor(10)).toBe("rgb(248, 182, 64)");
   });
 });
 
@@ -82,5 +82,42 @@ describe("withLateGuests", () => {
     expect(next.previousAssignments).toBe(plan.assignments);
     expect(next.guests.at(-1)?.id).toBe("LATE");
     expect(next.parties?.map((p) => p.id)).toEqual(["P", "L"]);
+  });
+});
+
+describe("moveGroups", () => {
+  it("groups guests by journey with the biggest group first", () => {
+    const moved = [
+      { guestId: "U1", from: "A", to: "B" },
+      { guestId: "GRAN", from: "B", to: "A" },
+      { guestId: "PLUS", from: "B", to: "A" },
+    ];
+    const groups = moveGroups(request, { ...plan, moved });
+    expect(groups.map((g) => [g.from, g.to, g.names.length])).toEqual([
+      ["B", "A", 2],
+      ["A", "B", 1],
+    ]);
+    expect(groups[0].names).toContain("Guest of Rao family");
+    expect(moveGroups(request, null)).toEqual([]);
+  });
+});
+
+describe("readableMessage", () => {
+  it("swaps the ids a problem refers to for names and leaves other words alone", () => {
+    const named: SolveRequest = {
+      eventId: "e",
+      tables: [{ id: "T03", name: "Table 3", capacity: 2 }],
+      parties: [{ id: "P004", name: "Khanna family" }],
+      guests: [{ id: "G10", name: "Ramesh Chacha" }],
+    };
+    const problem = {
+      code: "X",
+      severity: "error" as const,
+      message: "Family P004 must sit at table T03 (G10, G11).",
+      guestIds: ["G10", "G11"],
+      partyIds: ["P004"],
+      tableIds: ["T03"],
+    };
+    expect(readableMessage(problem, named)).toBe("Khanna family must sit at Table 3 (Ramesh Chacha, G11).");
   });
 });
