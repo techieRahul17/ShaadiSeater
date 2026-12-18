@@ -3,6 +3,7 @@
 
 # --- Local tool caches (pip/npm temp redirected off C:) ---
 .cache/
+.tools/
 
 docs
 
@@ -21,6 +22,7 @@ htmlcov/
 # --- Node / frontend ---
 node_modules/
 frontend/dist/
+frontend-dist.zip
 *.tsbuildinfo
 frontend/coverage/
 *.local

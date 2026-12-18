@@ -73,11 +73,11 @@ backend/
   scripts/           generate_seed.py, solve_local.py, dev_server.py
   tests/unit/        Fast tests per module
   tests/integration/ Seed-data end-to-end, moto-backed AWS, the real ASL run by a local interpreter, infra wiring
+scripts/             PowerShell: setup-aws-tools, aws-env, smoke-test, package-frontend
 infra/
   template.yaml      SAM: DynamoDB, 8 Lambdas, Step Functions, API Gateway
   statemachine/      solve.asl.json
 frontend/            React + Vite + TypeScript: floor view, Solve, late-RSVP and impossible-request demos
-docs/                CONTRACT.md · AWS_SETUP.md · GIT_WORKFLOW.md · TEAM_NEXT_STEPS.md
 ```
 
 ## Tests
@@ -86,14 +86,27 @@ docs/                CONTRACT.md · AWS_SETUP.md · GIT_WORKFLOW.md · TEAM_NEXT
 |---|---|
 | `backend/tests/unit` | Every edge case in the plan: duplicates, one-way keep-apart, over capacity, accessible shortfall, oversized families, contradictions, locks, the incremental cost always matching a from-scratch recompute, determinism, time budget, churn cap |
 | `backend/tests/integration` | The 400-guest demo claims (seated in seconds, all three signature constraints, late family moves only a handful, cancellations move nobody, impossible request refused with reasons); DynamoDB versioning and conflicts via moto; **the real `solve.asl.json` executed against the real Lambda handlers** with the 256 KB payload limit checked; SAM template ↔ ASL ↔ handler wiring |
-| `frontend/src/**/*.test.ts(x)` | API client polling and errors, plan helpers, floor view rendering |
+| `frontend/src/**/*.test.ts(x)` | API client polling, errors and latest-version lookup, plan helpers, floor view rendering |
+| `scripts/smoke-test.ps1` | The deployed API end to end: solve, late RSVP, stale-save conflict, impossible request, errors |
 
-CI (`.github/workflows/ci.yml`) runs all of it on every pull request.
+CI (`.github/workflows/ci.yml`) runs the backend and frontend suites on every pull request. The smoke test is run by hand after a deploy.
 
 ## Deploy
 
-See **[docs/AWS_SETUP.md](docs/AWS_SETUP.md)**. In short: `cd infra; sam build; sam deploy --guided`,
-then connect the repo to Amplify Hosting with `VITE_API_URL` set to the `ApiUrl` output.
+You need an AWS account and an IAM user allowed to create the stack. From PowerShell in the repo root:
+
+```powershell
+.\scripts\setup-aws-tools.ps1      # once: AWS CLI + SAM CLI into .tools\ (no admin, nothing on C:)
+. .\scripts\aws-env.ps1            # every new window
+aws configure                       # once: deploy user's access key, region ap-south-1
+cd infra; sam build; sam deploy; cd ..
+.\scripts\smoke-test.ps1           # 13 checks against the live API
+.\scripts\package-frontend.ps1     # frontend-dist.zip for Amplify "Deploy without Git"
+```
+
+Upload `frontend-dist.zip` in the Amplify console (**Create new app → Deploy without Git**), or connect the
+repo with app root `frontend` and `VITE_API_URL` set to the `ApiUrl` stack output. Then redeploy the backend with
+`AllowedOrigin` set to the Amplify URL to lock down CORS.
 
 ## Roadmap
 
