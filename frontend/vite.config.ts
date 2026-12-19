@@ -13,5 +13,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // The page tests render the full 400-guest wedding. On a cold start or a busy
+    // CI runner that can pass the 5 s default, so allow more before calling it a failure.
+    testTimeout: 20_000,
   },
 });

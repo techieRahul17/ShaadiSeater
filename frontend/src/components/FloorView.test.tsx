@@ -36,11 +36,19 @@ const tables: TableView[] = [
 
 describe("FloorView", () => {
   it("describes every table to assistive technology", () => {
-    render(<FloorView tables={tables} />);
+    render(<FloorView tables={tables} onSelect={() => {}} />);
     expect(
       screen.getByRole("button", { name: "Table 1, 2 of 2 seats filled, warmth 9 of 10, wheelchair accessible" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Table 2, 0 of 10 seats filled, warmth 1 of 10" })).toBeInTheDocument();
+  });
+
+  it("offers no buttons when there is nothing to select, and marks the chosen table", () => {
+    render(<FloorView tables={tables} selected="T02" />);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    const table = screen.getByRole("img", { name: /^Table 2,/ });
+    expect(table).toHaveAttribute("aria-current", "location");
+    expect(table).not.toHaveAttribute("tabindex");
   });
 
   it("draws a chair for every seat, filled or free", () => {

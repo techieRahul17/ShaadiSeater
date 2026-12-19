@@ -241,6 +241,62 @@ def test_get_plan_maps_finished_executions(aws, monkeypatch, schemas):
         jsonschema.validate(body, schemas["job-result"])
 
 
+def test_get_plan_reports_workflow_progress(aws, monkeypatch, schemas):
+    from handlers import api
+
+    monkeypatch.setenv("STATE_MACHINE_ARN", "arn:aws:states:ap-south-1:123456789012:stateMachine:Solve")
+    t = 1_796_083_200.0  # boto3 gives datetimes; plain seconds work too
+    history = [
+        {"type": "TaskStateEntered", "timestamp": t, "stateEnteredEventDetails": {"name": "ValidateInput"}},
+        {"type": "TaskStateExited", "timestamp": t + 0.1, "stateExitedEventDetails": {"name": "ValidateInput"}},
+        {"type": "TaskStateEntered", "timestamp": t + 0.1, "stateEnteredEventDetails": {"name": "CheckFeasibility"}},
+    ]
+    pages = {None: (history[:2], "next"), "next": (history[2:], None)}
+    asked = []
+
+    class FakeSfn:
+        class exceptions:  # noqa: N801
+            class ExecutionDoesNotExist(Exception):
+                pass
+
+        def describe_execution(self, executionArn):  # noqa: N803
+            return {"status": "RUNNING"}
+
+        def get_execution_history(self, **kw):
+            asked.append(kw)
+            events, token = pages[kw.get("nextToken")]
+            return {"events": events, **({"nextToken": token} if token else {})}
+
+    monkeypatch.setattr(api, "_sfn", lambda: FakeSfn())
+    body = json.loads(api.plan_handler({"pathParameters": {"jobId": "b" * 32}})["body"])
+    assert body["status"] == "RUNNING"
+    steps = {s["id"]: s["state"] for s in body["progress"]["steps"]}
+    assert steps == {"validate": "done", "feasibility": "running", "seed": "waiting", "refine": "waiting", "verify": "waiting"}
+    assert len(asked) == 2 and asked[0]["includeExecutionData"] is False
+    jsonschema.validate(body, schemas["job-result"])
+
+
+def test_get_plan_still_answers_when_the_history_cannot_be_read(aws, monkeypatch):
+    from handlers import api
+
+    monkeypatch.setenv("STATE_MACHINE_ARN", "arn:aws:states:ap-south-1:123456789012:stateMachine:Solve")
+
+    class FakeSfn:
+        class exceptions:  # noqa: N801
+            class ExecutionDoesNotExist(Exception):
+                pass
+
+        def describe_execution(self, executionArn):  # noqa: N803
+            return {"status": "RUNNING"}
+
+        def get_execution_history(self, **kw):
+            raise RuntimeError("AccessDenied")
+
+    monkeypatch.setattr(api, "_sfn", lambda: FakeSfn())
+    body = json.loads(api.plan_handler({"pathParameters": {"jobId": "c" * 32}})["body"])
+    assert body == {"jobId": "c" * 32, "status": "RUNNING"}
+
+
 def test_get_latest_plan(aws):
     from handlers.api import latest_handler
 

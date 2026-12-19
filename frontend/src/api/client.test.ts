@@ -33,16 +33,20 @@ describe("api client", () => {
       .fn()
       .mockResolvedValueOnce(respond(202, { jobId: "j1" }))
       .mockResolvedValueOnce(respond(200, { status: "RUNNING" }))
-      .mockResolvedValueOnce(respond(200, { status: "RUNNING" }))
+      .mockResolvedValueOnce(respond(200, { status: "RUNNING", progress: { source: "local", steps: [], searches: { total: 4, done: 1 } } }))
       .mockResolvedValueOnce(respond(200, { status: "SOLVED", version: 1 }));
-    const ticks: number[] = [];
+    const ticks: [number, number | undefined][] = [];
     const result = await solveAndWait(
       req,
       { baseUrl: "http://api", fetchImpl, sleep: async () => {}, pollIntervalMs: 500 },
-      (ms) => ticks.push(ms),
+      (ms, job) => ticks.push([ms, job.progress?.searches.done]),
     );
     expect(result).toEqual({ status: "SOLVED", version: 1, jobId: "j1" });
-    expect(ticks).toEqual([500, 1000]);
+    // Each running poll is passed on at once, with the progress it carried.
+    expect(ticks).toEqual([
+      [0, undefined],
+      [500, 1],
+    ]);
     expect(fetchImpl).toHaveBeenLastCalledWith("http://api/plan/j1");
   });
 

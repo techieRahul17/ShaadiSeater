@@ -4,6 +4,7 @@ import { links, parseRoute, useHash } from "./lib/route";
 import { EventsPage } from "./pages/EventsPage";
 import { PlanPage } from "./pages/PlanPage";
 import { PrintPage } from "./pages/PrintPage";
+import { SeatPage } from "./pages/SeatPage";
 import { WizardPage } from "./pages/WizardPage";
 
 export default function App() {
@@ -14,7 +15,7 @@ export default function App() {
   const locked = route.page === "edit" && !event?.hall;
 
   useEffect(() => {
-    const names = { events: "Events", create: "Create event", edit: "Edit event", plan: event?.name ?? "Seating plan", print: "Print" };
+    const names = { events: "Events", create: "Create event", edit: "Edit event", plan: event?.name ?? "Seating plan", print: "Print", seat: `Find your seat${event ? ` - ${event.name}` : ""}` };
     document.title = `${names[route.page]} - Shaadi Seating`;
   }, [route.page, event?.name]);
 
@@ -33,6 +34,8 @@ export default function App() {
       return locked ? null : <WizardPage key={route.id} event={event} />;
     case "plan":
       return <PlanPage key={route.id} id={route.id} />;
+    case "seat":
+      return <SeatPage key={route.id} id={route.id} />;
     case "print":
       return <PrintPage key={route.id} id={route.id} params={route.params} />;
     default:

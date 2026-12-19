@@ -160,7 +160,10 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: states:DescribeExecution
+              Action:
+                - states:DescribeExecution
+                # Lets the page show which workflow step is running.
+                - states:GetExecutionHistory
               Resource: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${SolveStateMachine.Name}:*"
       Events:
         Plan:

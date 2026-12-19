@@ -10,6 +10,7 @@ const SHEETS = {
   chart: { label: "Seating chart", paper: "A3", detail: "The hall from above, with every name at their table. For the entrance." },
   index: { label: "Find your seat", paper: "A4", detail: "Every guest from A to Z with their table number. For the welcome desk." },
   cards: { label: "Table cards", paper: "A4, two cards a page", detail: "One card for each table, with its guests and their needs." },
+  poster: { label: "QR poster", paper: "A4", detail: "Guests scan it with their phone, type their name and see their table." },
 } as const;
 
 type Sheet = keyof typeof SHEETS;
@@ -42,7 +43,7 @@ interface Props {
 }
 
 export function DownloadDialog({ event, views, version, onClose }: Props) {
-  const [sheets, setSheets] = useState<Record<Sheet, boolean>>({ chart: true, index: true, cards: true });
+  const [sheets, setSheets] = useState<Record<Sheet, boolean>>({ chart: true, index: true, cards: true, poster: true });
   const [mono, setMono] = useState(false);
   const [needs, setNeeds] = useState(true);
   const [pending, setPending] = useState(false);
@@ -88,7 +89,7 @@ export function DownloadDialog({ event, views, version, onClose }: Props) {
       }
     >
       <p className="mut">Made from version {version}. In the print window you can also choose Save as PDF.</p>
-      <fieldset className="options options--3">
+      <fieldset className="options options--2">
         <legend className="field__label">Sheets to print</legend>
         {(Object.keys(SHEETS) as Sheet[]).map((s) => (
           <label key={s} className="option">

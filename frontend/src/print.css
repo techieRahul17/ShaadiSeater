@@ -52,6 +52,17 @@
 .card--dense section { margin-bottom: 1.6mm; }
 .card--dense h2 { font-size: 3.1mm; line-height: 4mm; }
 
+.sheet--poster { page: a4; width: 210mm; height: 296.5mm; padding: 14mm 16mm 10mm; }
+.sheet--poster h1 { font-size: 16mm; white-space: nowrap; }
+.sheet--poster header > div { flex: none; }
+.sheet--poster header div p { font-size: 5mm; line-height: 7mm; color: var(--text-2); }
+.poster { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8mm; }
+.poster__code { width: 130mm; }
+.poster ol { display: grid; gap: 2.5mm; counter-reset: n; font-size: 5.2mm; line-height: 7mm; }
+.poster li { display: flex; align-items: center; gap: 3mm; counter-increment: n; }
+.poster li::before { content: counter(n); display: inline-flex; align-items: center; justify-content: center; width: 8mm; height: 8mm; flex: none; border: 0.6mm solid var(--text); border-radius: 50%; font-weight: 700; font-size: 4.2mm; }
+.poster__url { max-width: 170mm; font-size: 3.4mm; color: var(--text-2); text-align: center; overflow-wrap: anywhere; }
+
 @media print {
   .printbar { display: none; }
   .sheets { min-height: 0; padding: 0; overflow: visible; background: white; }

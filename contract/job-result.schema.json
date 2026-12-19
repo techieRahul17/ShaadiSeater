@@ -12,7 +12,8 @@
     "version": { "type": "integer", "minimum": 1 },
     "plan": { "$ref": "#/$defs/plan" },
     "problems": { "type": "array", "items": { "$ref": "#/$defs/problem" } },
-    "warnings": { "type": "array", "items": { "$ref": "#/$defs/problem" } }
+    "warnings": { "type": "array", "items": { "$ref": "#/$defs/problem" } },
+    "progress": { "$ref": "#/$defs/progress" }
   },
   "allOf": [
     {
@@ -25,6 +26,31 @@
     }
   ],
   "$defs": {
+    "progress": {
+      "description": "Optional and additive: clients that ignore it keep working. Which workflow step is running, and how long each finished step took.",
+      "type": "object",
+      "required": ["source", "steps", "searches"],
+      "properties": {
+        "source": { "enum": ["step-functions", "local"] },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "state"],
+            "properties": {
+              "id": { "enum": ["validate", "feasibility", "seed", "refine", "verify"] },
+              "state": { "enum": ["waiting", "running", "done", "stopped", "skipped", "failed"] },
+              "ms": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "searches": {
+          "type": "object",
+          "required": ["total", "done"],
+          "properties": { "total": { "type": "integer", "minimum": 0 }, "done": { "type": "integer", "minimum": 0 } }
+        }
+      }
+    },
     "problem": {
       "type": "object",
       "required": ["code", "message", "severity"],

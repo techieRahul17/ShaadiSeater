@@ -96,6 +96,16 @@ export interface Plan {
   };
 }
 
+export type StepId = "validate" | "feasibility" | "seed" | "refine" | "verify";
+export type StepState = "waiting" | "running" | "done" | "stopped" | "skipped" | "failed";
+
+/** How far the solve workflow has got. Optional: older servers don't send it. */
+export interface Progress {
+  source: "step-functions" | "local";
+  steps: { id: StepId; state: StepState; ms?: number }[];
+  searches: { total: number; done: number };
+}
+
 export interface JobResult {
   jobId?: string;
   status: JobStatus;
@@ -104,4 +114,5 @@ export interface JobResult {
   plan?: Plan;
   problems?: Problem[];
   warnings?: Problem[];
+  progress?: Progress;
 }

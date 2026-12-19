@@ -39,7 +39,9 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
 - **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
-- **Prints the result.** An A3 seating chart, an A to Z list and a card for each table, plus a spreadsheet for the caterers.
+- **Shows the cloud at work.** While a plan is made, the page follows the Step Functions workflow live: each step, how long it took, and the parallel searches finishing one by one. A refused list shows the exact step that stopped it.
+- **Lets guests find their own seat.** One QR code, on screen or on a printed poster. A guest scans it, types their name and sees their table, who sits with them and where it is in the hall. No app, and the code never changes after a late RSVP.
+- **Prints the result.** An A3 seating chart, an A to Z list, a card for each table and a QR poster for the entrance, plus a spreadsheet for the caterers.
 - **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
 
 Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 attending), running locally on a laptop:
@@ -103,11 +105,12 @@ npm run dev
 
 Open <http://localhost:5173>, then:
 
-1. Open the demo wedding and select **Seat everyone**.
+1. Open the demo wedding and select **Seat everyone**. Watch the workflow steps complete one by one.
 2. Select a table to see who sits there and what they need, or use **Find a guest** to look someone up.
 3. Select **Add a late family** and follow the arrows to see how few guests move.
-4. Select **Try an impossible list** to see why it is refused.
-5. Select **Download** to preview the printed sheets.
+4. Select **Try an impossible list** to see why it is refused, and which step refused it.
+5. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
+6. Select **Download** to preview the printed sheets.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
@@ -142,7 +145,7 @@ flowchart LR
 
 | Service | Why it is here |
 |---|---|
-| **Step Functions** | Runs the solve as visible, retryable steps. A Map state runs several searches in parallel and the best result wins. Guest lists and plans are compressed between steps to stay under its 256 KB limit, which a test enforces for 2,000 guests. |
+| **Step Functions** | Runs the solve as visible, retryable steps. The API reads the execution history so the page can show each step live. A Map state runs several searches in parallel and the best result wins. Guest lists and plans are compressed between steps to stay under its 256 KB limit, which a test enforces for 2,000 guests. |
 | **Lambda** | Runs each step on arm64 with Python 3.13. The refine function gets a full vCPU. |
 | **DynamoDB** | Stores every plan version. A conditional write rejects stale saves. |
 | **API Gateway** | Exposes a small, throttled REST API. A solve returns a job id at once and the client polls for the result. |
@@ -179,7 +182,7 @@ The weights are in [`backend/src/seating/cost.py`](backend/src/seating/cost.py).
 | Endpoint | Purpose |
 |---|---|
 | `POST /solve` | Start a solve and return a job id |
-| `GET /plan/{jobId}` | Poll the job for its plan or its list of problems |
+| `GET /plan/{jobId}` | Poll the job for its plan or its list of problems, and how far the workflow has got |
 | `GET /events/{eventId}/plan` | Fetch the latest saved plan for an event |
 
 A minimal request:
@@ -220,7 +223,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 145 backend tests and 67 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 156 backend tests and 76 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 
@@ -299,7 +302,7 @@ Planned next:
 
 - Edit single guests and rules in the browser
 - Drag a guest to another table and let the solver repair around them
-- Self-service RSVP links for guests
+- Self-service RSVP links for guests, from the same page the QR code opens
 
 ## Contributing
 
@@ -314,6 +317,7 @@ Claude Code (Anthropic) was used for scaffolding, the solver, the frontend, test
 - [Open Sans](https://github.com/googlefonts/opensans), used under the SIL Open Font License 1.1 and packaged by [Fontsource](https://fontsource.org).
 - The interface follows the look of AWS's [Cloudscape](https://cloudscape.design) design system. It uses none of its code.
 - [React](https://react.dev) and [Vite](https://vite.dev), used under the MIT License.
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, used under the MIT License. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 - Every guest and family in the demo data is fictional.
 
 ## License

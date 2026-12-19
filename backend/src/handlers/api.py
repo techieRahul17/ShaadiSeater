@@ -1,7 +1,7 @@
 """HTTP API Lambdas behind API Gateway.
 
     POST /solve                  -> 202 {"jobId", "status": "RUNNING"}   starts the workflow
-    GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings"}
+    GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings", "progress"?}
     GET  /events/{eventId}/plan  -> 200 latest saved plan for the event (or 404)
 
 Contract: contract/*.schema.json
@@ -17,6 +17,7 @@ from functools import lru_cache
 
 from common.http import parse_json_body, problem, respond
 from common.plans_repo import DynamoPlanRepository
+from common.progress import from_history
 
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -36,6 +37,22 @@ def _repo() -> DynamoPlanRepository:
 def _execution_arn(job_id: str) -> str:
     sm_arn = os.environ["STATE_MACHINE_ARN"]
     return sm_arn.replace(":stateMachine:", ":execution:") + ":" + job_id
+
+
+def _progress(client, arn: str) -> dict | None:
+    """Which workflow step is running, from the execution history. Never fails the poll."""
+    try:
+        events: list[dict] = []
+        kwargs = {"executionArn": arn, "maxResults": 1000, "includeExecutionData": False}
+        while True:
+            page = client.get_execution_history(**kwargs)
+            events.extend(page.get("events", []))
+            if not page.get("nextToken"):
+                break
+            kwargs["nextToken"] = page["nextToken"]
+        return from_history(events)
+    except Exception:  # missing permission, throttling: the plan matters more than the progress
+        return None
 
 
 def solve_handler(event: dict, context: object = None) -> dict:
@@ -62,26 +79,28 @@ def plan_handler(event: dict, context: object = None) -> dict:
     if not JOB_ID.match(job_id):
         return problem(400, "INVALID_JOB_ID", "jobId must be the 32-character id returned by POST /solve")
     client = _sfn()
+    arn = _execution_arn(job_id)
     try:
-        desc = client.describe_execution(executionArn=_execution_arn(job_id))
+        desc = client.describe_execution(executionArn=arn)
     except client.exceptions.ExecutionDoesNotExist:
         return problem(404, "NOT_FOUND", f"No solve job {job_id}")
 
     status = desc["status"]
     if status == "RUNNING":
-        return respond(200, {"jobId": job_id, "status": "RUNNING"})
-    if status == "SUCCEEDED":
-        result = json.loads(desc.get("output") or "{}")
-        return respond(200, {"jobId": job_id, **result})
-    return respond(
-        200,
-        {
+        body: dict = {"jobId": job_id, "status": "RUNNING"}
+    elif status == "SUCCEEDED":
+        body = {"jobId": job_id, **json.loads(desc.get("output") or "{}")}
+    else:
+        body = {
             "jobId": job_id,
             "status": "FAILED",
             "problems": [{"code": "WORKFLOW_" + status, "message": f"The solve workflow ended with {status}", "severity": "error"}],
             "warnings": [],
-        },
-    )
+        }
+    progress = _progress(client, arn)
+    if progress:
+        body["progress"] = progress
+    return respond(200, body)
 
 
 def latest_handler(event: dict, context: object = None) -> dict:

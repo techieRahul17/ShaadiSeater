@@ -66,6 +66,24 @@ Every entry in `problems` and `warnings` has a `code`, a readable `message` and 
 
 The plan contains `assignments` (guest id to table id), `tables`, `moved`, `newlySeated`, `removed` and `stats`.
 
+Any response may also carry `progress`, which says how far the workflow has got. Clients may ignore it.
+
+```json
+{
+  "source": "step-functions",
+  "steps": [
+    { "id": "validate", "state": "done", "ms": 112 },
+    { "id": "feasibility", "state": "done", "ms": 48 },
+    { "id": "seed", "state": "done", "ms": 260 },
+    { "id": "refine", "state": "running" },
+    { "id": "verify", "state": "waiting" }
+  ],
+  "searches": { "total": 4, "done": 2 }
+}
+```
+
+A step's `state` is `waiting`, `running`, `done`, `stopped` (it found a problem, so the workflow ended there), `skipped` or `failed`. `ms` is set once a step has finished. `searches` counts the parallel refine searches. The deployed API reads this from the Step Functions execution history, and the local server from the in-process pipeline; `source` says which.
+
 ## GET /events/{eventId}/plan
 
 Returns the latest saved plan as `{ "eventId", "version", "createdAt", "plan", "request" }`, or `404` if the event has none.

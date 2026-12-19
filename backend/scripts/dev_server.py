@@ -24,17 +24,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from common.http import MAX_BODY_BYTES, cors_headers  # noqa: E402
 from common.plans_repo import InMemoryPlanRepository  # noqa: E402
+from common.progress import LocalProgress  # noqa: E402
 from seating import run_pipeline  # noqa: E402
 
 REPO = InMemoryPlanRepository()
 JOBS: dict[str, dict] = {}
+PROGRESS: dict[str, LocalProgress] = {}
 JOBS_LOCK = threading.Lock()
 
 
-def _run_job(job_id: str, body: dict) -> None:
+def _run_job(job_id: str, body: dict, progress: LocalProgress) -> None:
     try:
-        result = run_pipeline(body, previous_loader=REPO.load_assignments, saver=REPO.save)
+        result = run_pipeline(body, previous_loader=REPO.load_assignments, saver=REPO.save, on_step=progress.on_step)
     except Exception as exc:  # mirror the state machine's SolverError branch
+        progress.on_step("failed")
         result = {
             "status": "FAILED",
             "problems": [{"code": "INTERNAL_ERROR", "message": str(exc), "severity": "error"}],
@@ -73,16 +76,21 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict) or not body.get("eventId"):
             return self._error(400, "INVALID_REQUEST", "eventId is required")
         job_id = uuid.uuid4().hex
+        progress = LocalProgress()
         with JOBS_LOCK:
             JOBS[job_id] = {"jobId": job_id, "status": "RUNNING"}
-        threading.Thread(target=_run_job, args=(job_id, body), daemon=True).start()
+            PROGRESS[job_id] = progress
+        threading.Thread(target=_run_job, args=(job_id, body, progress), daemon=True).start()
         self._send(202, {"jobId": job_id, "status": "RUNNING", "pollUrl": f"/plan/{job_id}"})
 
     def do_GET(self) -> None:  # noqa: N802
         if m := re.fullmatch(r"/plan/([0-9a-f]{32})", self.path):
             with JOBS_LOCK:
                 job = JOBS.get(m.group(1))
-            return self._send(200, job) if job else self._error(404, "NOT_FOUND", "No such job")
+                progress = PROGRESS.get(m.group(1))
+            if not job:
+                return self._error(404, "NOT_FOUND", "No such job")
+            return self._send(200, {**job, "progress": progress.snapshot()} if progress else job)
         if m := re.fullmatch(r"/events/([^/]+)/plan", self.path):
             record = REPO.latest(unquote(m.group(1)))
             return self._send(200, record) if record else self._error(404, "NOT_FOUND", "No saved plan")

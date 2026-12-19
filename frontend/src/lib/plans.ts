@@ -1,5 +1,5 @@
 import { apiBaseUrl, getSavedPlan, solveAndWait } from "../api/client";
-import type { JobResult, Plan, SolveRequest } from "../api/types";
+import type { JobResult, Plan, Progress, SolveRequest } from "../api/types";
 import { type StoredEvent, demoWedding, getEvent, nameFromId, requestOf, saveEvent, withRules } from "./events";
 
 export interface LoadedPlan {
@@ -64,10 +64,12 @@ export async function seat(
   event: StoredEvent,
   list: SolveRequest,
   build: (clean: SolveRequest) => SolveRequest | Promise<SolveRequest>,
+  onProgress?: (progress: Progress) => void,
 ): Promise<Attempt> {
   const started = performance.now();
   const request = await build(withRules(list, event.id, event.rules));
-  const result = await solveAndWait(request, options());
+  const result = await solveAndWait(request, options(), (_ms, job) => job.progress && onProgress?.(job.progress));
+  if (result.progress) onProgress?.(result.progress);
   if (result.status === "SOLVED" && result.plan) {
     const seconds = (performance.now() - started) / 1000;
     loaded.set(event.id, { request, plan: result.plan, seconds });

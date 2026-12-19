@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { QrCode } from "../components/QrCode";
 import { Flash } from "../components/ui";
 import { formatDate, getEvent, placeOf } from "../lib/events";
 import { type GuestChip, type IndexEntry, type TableView, seatIndex, shortName, tableViews, warmthColor } from "../lib/plan";
 import { errorText, loadedPlan, restorePlan } from "../lib/plans";
-import { links } from "../lib/route";
+import { guestUrl, links } from "../lib/route";
 
 const CHART_ROWS = 5;
 const CHART_COLUMNS = 8;
@@ -150,6 +151,34 @@ export function PrintPage({ id, params }: { id: string; params: URLSearchParams 
             </footer>
           </section>
         ))}
+
+      {sheets.includes("poster") && (
+        <section className="sheet sheet--poster" aria-label="QR poster">
+          <header>
+            <div>
+              <h1>Find your seat</h1>
+              <p>Scan with your phone camera</p>
+            </div>
+            <p>
+              <b>{name}</b>
+              {when}
+            </p>
+          </header>
+          <div className="poster">
+            <QrCode value={guestUrl(id)} label="QR code: find your seat" className="poster__code" />
+            <ol>
+              <li>Point your phone camera at the code.</li>
+              <li>Open the link and type your name.</li>
+              <li>See your table and where it is in the hall.</li>
+            </ol>
+            <p className="poster__url">{guestUrl(id)}</p>
+          </div>
+          <footer>
+            <span>No phone? The welcome desk has the full list.</span>
+            <span>Always shows the latest plan</span>
+          </footer>
+        </section>
+      )}
 
       {sheets.includes("cards") &&
         chunk(cardTables, 2).map((pair) => (

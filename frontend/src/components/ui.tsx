@@ -16,6 +16,8 @@ const ICONS = {
   lock: "M3.5 7h9v7h-9zM5.5 7V4.5a2.5 2.5 0 0 1 5 0V7",
   print: "M4.5 5.5v-4h7v4M4.5 11.5h-3v-6h13v6h-3M4.5 9.5h7v5h-7z",
   style: "M2 4h6M12 4h2M2 12h2M8 12h6M12 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM8 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
+  qr: "M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5h1.5M14 9.5V11M9.5 14H11M12.5 12.5h1.5V14",
+  copy: "M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3",
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -29,7 +31,7 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 /** A round table with its guests, and the lamp in the middle. */
-function Mark() {
+export function Mark() {
   const seats = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4);
   return (
     <svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true">

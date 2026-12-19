@@ -1,14 +1,16 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { SolveRequest } from "../api/types";
+import type { Progress, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
 import { HowItWorks } from "../components/HowItWorks";
+import { QrDialog } from "../components/QrDialog";
 import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
 import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/StyleDialog";
 import { TableDetail } from "../components/TableDetail";
 import { TableList } from "../components/TableList";
+import { WorkflowProgress } from "../components/WorkflowProgress";
 import { Facts, Flash, Icon, PageHeader, Panel, Shell, Status } from "../components/ui";
 import { type StoredEvent, impossibleWedding, lateFamily, requestOf, resetDemo, saveEvent, useEvents, withRules } from "../lib/events";
 import {
@@ -43,11 +45,12 @@ export function PlanPage({ id }: { id: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | null>(null);
 
   const current = loadedPlan(id);
   const plan = current?.plan ?? null;
@@ -106,12 +109,13 @@ export function PlanPage({ id }: { id: string }) {
     setBusy(label);
     setElapsed(0);
     setNotice(null);
+    setProgress(null);
     setSelected(null);
     setFound(null);
     setFocus(null);
     const started = performance.now();
     try {
-      const attempt = await seat(target, list, build);
+      const attempt = await seat(target, list, build, setProgress);
       const { status, plan: next, problems } = attempt.result;
       if (status === "SOLVED" && next) {
         setNotice({
@@ -240,6 +244,7 @@ export function PlanPage({ id }: { id: string }) {
           onDismiss={() => setNotice(null)}
         />
       )}
+      {progress && (busy || notice) && <WorkflowProgress progress={progress} running={!!busy} />}
 
       <PageHeader
         title={event.name}
@@ -257,6 +262,9 @@ export function PlanPage({ id }: { id: string }) {
             )}
             <button type="button" className="btn" disabled={working} onClick={() => setDialog("add")}>
               <Icon name="add" /> Add guests
+            </button>
+            <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("qr")}>
+              <Icon name="qr" /> Guest QR code
             </button>
             <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("download")}>
               <Icon name="download" /> Download
@@ -466,6 +474,7 @@ export function PlanPage({ id }: { id: string }) {
       {dialog === "download" && plan && <DownloadDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
+      {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}
     </Shell>
   );
 }

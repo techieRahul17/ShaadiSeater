@@ -89,11 +89,11 @@ export async function getSavedPlan(eventId: string, opts: ClientOptions): Promis
   return body;
 }
 
-/** Start a solve and poll until it finishes. ``onTick`` gets the elapsed ms on every poll. */
+/** Start a solve and poll until it finishes. ``onTick`` gets the elapsed ms and the job on every poll. */
 export async function solveAndWait(
   request: SolveRequest,
   opts: ClientOptions,
-  onTick?: (elapsedMs: number) => void,
+  onTick?: (elapsedMs: number, job: JobResult) => void,
 ): Promise<JobResult> {
   const sleep = opts.sleep ?? realSleep;
   const interval = opts.pollIntervalMs ?? 700;
@@ -103,9 +103,9 @@ export async function solveAndWait(
   for (;;) {
     const job = await getJob(jobId, opts);
     if (job.status !== "RUNNING") return { ...job, jobId };
+    onTick?.(elapsed, job);
     if (elapsed >= timeout) throw new ApiError(`Solve did not finish within ${timeout / 1000}s`, 504);
     await sleep(interval);
     elapsed += interval;
-    onTick?.(elapsed);
   }
 }

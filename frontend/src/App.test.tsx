@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import * as client from "./api/client";
-import type { Plan, SolveRequest } from "./api/types";
+import type { Plan, Progress, SolveRequest, StepState } from "./api/types";
 import template from "../../data/templates/guest-list-template.csv?raw";
 import { allEvents, forgetEvents, nameFromId, newEventId } from "./lib/events";
 import { forgetPlan } from "./lib/plans";
@@ -146,6 +146,70 @@ describe("seating plan", () => {
     expect(screen.getByText("388 of 388 attending")).toBeInTheDocument();
   });
 
+  it("shows the AWS workflow live, then how long each step took", async () => {
+    const progress = (states: StepState[], done: number, ms: (number | undefined)[] = []): Progress => ({
+      source: "step-functions",
+      steps: (["validate", "feasibility", "seed", "refine", "verify"] as const).map((id, i) => ({ id, state: states[i], ms: ms[i] })),
+      searches: { total: 4, done },
+    });
+    let finish!: () => void;
+    solve.mockImplementationOnce(async (_request, _opts, onTick) => {
+      onTick?.(700, { status: "RUNNING", progress: progress(["done", "done", "done", "running", "waiting"], 1, [110, 40, 260]) });
+      await new Promise<void>((resolve) => (finish = resolve));
+      return { ...solved(), progress: progress(["done", "done", "done", "done", "done"], 4, [110, 40, 260, 1500, 300]) };
+    });
+    await openDemo();
+    fireEvent.click(button("Seat everyone"));
+
+    const flow = await screen.findByRole("region", { name: "Solve workflow" });
+    expect(within(flow).getByText("AWS Step Functions")).toBeInTheDocument();
+    expect(within(flow).getByText("Live")).toBeInTheDocument();
+    expect(within(flow).getByText(/1 of 4 searches/)).toBeInTheDocument();
+    expect(within(flow).getByText("ParallelRefine").closest("li")).toHaveClass("is-running");
+
+    await act(async () => finish());
+    expect(await screen.findByText("Everyone has a seat.")).toBeInTheDocument();
+    const after = screen.getByRole("region", { name: "Solve workflow" });
+    expect(within(after).getByText("2.2 s of work")).toBeInTheDocument();
+    expect(within(after).getByText(/1\.5 s/)).toBeInTheDocument();
+    expect(within(after).getByText(/4 of 4 searches/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("region", { name: "Solve workflow" })).not.toBeInTheDocument();
+  });
+
+  it("shows which workflow step refused an impossible list", async () => {
+    solve.mockResolvedValueOnce({
+      status: "INFEASIBLE",
+      problems: [{ code: "OVER_CAPACITY", severity: "error", message: "16 over." }],
+      progress: {
+        source: "local",
+        steps: [
+          { id: "validate", state: "done", ms: 90 },
+          { id: "feasibility", state: "stopped", ms: 30 },
+          { id: "seed", state: "skipped" },
+          { id: "refine", state: "skipped" },
+          { id: "verify", state: "skipped" },
+        ],
+        searches: { total: 0, done: 0 },
+      },
+    });
+    await openDemo();
+    fireEvent.click(button("Try an impossible list"));
+    const flow = await screen.findByRole("region", { name: "Solve workflow" });
+    expect(within(flow).getByText("Stopped at check it can fit")).toBeInTheDocument();
+    expect(within(flow).getByText("CheckFeasibility").closest("li")).toHaveClass("is-stopped");
+    expect(within(flow).getByText("GreedySeed").closest("li")).toHaveClass("is-skipped");
+  });
+
+  it("works without progress from an older server", async () => {
+    solve.mockResolvedValueOnce(solved());
+    await openDemo();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+    expect(screen.queryByRole("region", { name: "Solve workflow" })).not.toBeInTheDocument();
+  });
+
   it("offers the newer plan after a conflict", async () => {
     solve.mockResolvedValueOnce(solved());
     await openDemo();
@@ -261,5 +325,100 @@ describe("print", () => {
     expect(await screen.findByRole("region", { name: "Seating chart, page 1" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Find your seat, page 1" })).toHaveTextContent("Dadaji Ramprasad Sharma33");
     expect(screen.getByRole("region", { name: "Table cards: Table 33" })).toHaveTextContent("Elderly");
+  });
+});
+
+describe("guest QR code", () => {
+  const hall: SolveRequest = {
+    eventId: "rao-sangeet-ab12cd34ef",
+    tables: [
+      { id: "T1", name: "Table 1", capacity: 4, warmth: 9, zone: "fireplace" },
+      { id: "T2", name: "Table 2", capacity: 4, accessible: true },
+    ],
+    guests: [
+      { id: "A", name: "Asha Rao", rsvp: "yes", warmthPriority: true },
+      { id: "B", name: "Ravi Rao", rsvp: "yes" },
+      { id: "C", name: "Zoë Das", rsvp: "yes" },
+    ],
+  };
+  const seated = () => ({ version: 3, plan: plan({ assignments: { A: "T1", B: "T1", C: "T2" }, version: 3 }), request: hall });
+  // Plans stay cached per event for the life of the page, so every test opens its own event.
+  let n = 0;
+  let id = "";
+  beforeEach(() => {
+    id = `rao-sangeet-qr${++n}`;
+  });
+  const type = (text: string) => fireEvent.change(screen.getByLabelText(/Find your seat/), { target: { value: text } });
+
+  it("lets a guest find their table from the link, on a phone that has never seen the event", async () => {
+    saved.mockResolvedValue(seated());
+    render(<App />);
+    await visit(`#/events/${id}/seat`);
+    expect(await screen.findByRole("heading", { name: /Find your seat/ })).toBeInTheDocument();
+    expect(saved).toHaveBeenCalledWith(id, expect.anything());
+
+    type("r");
+    expect(screen.queryByRole("list", { name: "Matching guests" })).not.toBeInTheDocument();
+    type("RAO");
+    const results = screen.getByRole("list", { name: "Matching guests" });
+    expect(within(results).getAllByRole("button")).toHaveLength(2);
+
+    fireEvent.click(within(results).getByRole("button", { name: /Asha Rao/ }));
+    const ticket = screen.getByRole("heading", { name: "Your table 1" });
+    expect(ticket).toHaveFocus();
+    expect(screen.getByText("Welcome, Asha")).toBeInTheDocument();
+    expect(screen.getByText("By the fireplace")).toBeInTheDocument();
+    expect(screen.getByText("A warm seat, as asked")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: /At your table/ })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ravi Rao"]);
+    expect(screen.getByRole("img", { name: /^Table 1,/ })).toHaveAttribute("aria-current", "location");
+    expect(screen.queryByRole("link", { name: "Events" })).not.toBeInTheDocument();
+
+    fireEvent.click(button(/Not you\? Search again/));
+    type("zoe");
+    fireEvent.click(screen.getByRole("button", { name: /Zoë Das/ }));
+    expect(screen.getByRole("heading", { name: "Your table 2" })).toBeInTheDocument();
+    expect(screen.getByText("Step-free table")).toBeInTheDocument();
+  });
+
+  it("says when nobody has that name", async () => {
+    saved.mockResolvedValue(seated());
+    render(<App />);
+    await visit(`#/events/${id}/seat`);
+    await screen.findByRole("heading", { name: /Find your seat/ });
+    type("Nobody");
+    expect(screen.getByText(/No guest with that name has a seat/)).toBeInTheDocument();
+  });
+
+  it("tells guests to come back when there is no plan yet", async () => {
+    render(<App />);
+    await visit(`#/events/${id}/seat`);
+    expect(await screen.findByRole("heading", { name: "Seating isn't ready yet" })).toBeInTheDocument();
+  });
+
+  it("offers to try again when the plan can't be loaded", async () => {
+    saved.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(seated());
+    render(<App />);
+    await visit(`#/events/${id}/seat`);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: /Find your seat/ })).toBeInTheDocument();
+  });
+
+  it("shows the code on the plan page once there is a plan, and prints it as a poster", async () => {
+    solve.mockResolvedValueOnce(solved());
+    await openDemo();
+    expect(button("Guest QR code")).toBeDisabled();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+
+    fireEvent.click(button("Guest QR code"));
+    const dialog = screen.getByRole("dialog", { name: "Guests find their own seat" });
+    const link = `${window.location.origin}/#/events/${allEvents()[0].id}/seat`;
+    expect(within(dialog).getByRole("img", { name: `QR code that opens ${link}` })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open the guest page" })).toHaveAttribute("href", link);
+    expect(within(dialog).getByText("Phones can't open this link yet")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Print a poster/ }));
+    await act(async () => window.dispatchEvent(new HashChangeEvent("hashchange")));
+    expect(await screen.findByRole("region", { name: "QR poster" })).toHaveTextContent("Find your seat");
   });
 });

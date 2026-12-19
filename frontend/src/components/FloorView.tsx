@@ -225,13 +225,15 @@ export function FloorView({
             key={t.id}
             className={`table${selected === t.id ? " table--selected" : ""}`}
             transform={`translate(${p.x} ${p.y})`}
-            role="button"
-            tabIndex={0}
+            // Without onSelect the plan is only a picture, so tables aren't offered as buttons.
+            role={onSelect ? "button" : "img"}
+            tabIndex={onSelect ? 0 : undefined}
             aria-label={`${t.name}, ${t.guests.length} of ${t.capacity} seats filled, warmth ${t.warmth} of 10${t.accessible ? ", wheelchair accessible" : ""}`}
-            aria-pressed={selected === t.id}
+            aria-pressed={onSelect ? selected === t.id : undefined}
+            aria-current={!onSelect && selected === t.id ? "location" : undefined}
             data-testid={`table-${t.id}`}
-            onClick={() => onSelect?.(t.id)}
-            onKeyDown={(e) => onKey(e, t.id)}
+            onClick={onSelect && (() => onSelect(t.id))}
+            onKeyDown={onSelect && ((e) => onKey(e, t.id))}
           >
             <circle className="table__hit" r={REACH} />
             <circle className="table__halo" r={CLOTH + 4.5} />
