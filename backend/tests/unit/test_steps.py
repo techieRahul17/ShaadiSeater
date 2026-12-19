@@ -6,6 +6,7 @@ from builders import gst, pty, req, tbl
 from common.http import MAX_BODY_BYTES, parse_json_body, respond
 from common.plans_repo import InMemoryPlanRepository
 from seating import steps
+from seating.packing import unpack
 from seating.pipeline import run_pipeline
 from seating.steps import VersionConflict
 
@@ -88,7 +89,7 @@ def test_finalize_falls_back_to_seed_when_no_candidates():
     state = _ready_state()
     state["candidates"] = []
     out = steps.finalize(state)
-    assert out["status"] == "SOLVED" and out["plan"]["assignments"] == state["seedAssignments"]
+    assert out["status"] == "SOLVED" and out["plan"]["assignments"] == unpack(state["seedAssignments"])
 
 
 def test_finalize_reports_version_conflict():

@@ -9,6 +9,9 @@ Workflow state shape (camelCase, it's what Step Functions passes around):
 
     {"ok", "status", "meta": {"eventId","mode","baseVersion"}, "request",
      "problems", "warnings", "seedAssignments", "tries", "candidates"}
+
+``request`` and every set of assignments are packed (see ``packing.py``), so
+the largest events stay under the 256 KB that Step Functions can pass along.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from .cost import WARM_TARGET, score_breakdown
 from .feasibility import check_feasibility
 from .greedy import greedy_seed
 from .models import DRAUGHT_ZONE, MODE_INCREMENTAL, Event, Problem, error, warning
+from .packing import pack, unpack
 from .refine import refine
 from .state import Context, SeatingState
 from .validation import PreviousLoader, event_to_request, parse_request
@@ -39,7 +43,7 @@ def _dicts(problems: list[Problem]) -> list[dict]:
 
 
 def _event(state: dict) -> Event:
-    event, errors, _ = parse_request(state["request"])
+    event, errors, _ = parse_request(unpack(state["request"]))
     if event is None:  # can't happen after validate; fail loudly if it does
         raise ValueError(f"normalised request failed to re-parse: {[e.message for e in errors]}")
     return event
@@ -55,7 +59,7 @@ def validate(raw: Any, previous_loader: PreviousLoader | None = None) -> dict:
     }
     if event is None:
         return {"ok": False, "status": STATUS_INVALID, "meta": meta, "problems": _dicts(errors), "warnings": _dicts(warnings)}
-    return {"ok": True, "meta": meta, "request": event_to_request(event), "problems": [], "warnings": _dicts(warnings)}
+    return {"ok": True, "meta": meta, "request": pack(event_to_request(event)), "problems": [], "warnings": _dicts(warnings)}
 
 
 # ---------------------------------------------------------------- step 2
@@ -91,7 +95,7 @@ def seed(state: dict) -> dict:
     return {
         **state,
         "ok": True,
-        "seedAssignments": st.assignments(),
+        "seedAssignments": pack(st.assignments()),
         "tries": [{"seed": first + i} for i in range(event.options.tries)],
     }
 
@@ -102,12 +106,12 @@ def refine_try(item: dict) -> dict:
     started = time.perf_counter()
     event = _event(item)
     ctx = Context(event)
-    st = SeatingState.from_assignments(ctx, item["seedAssignments"])
+    st = SeatingState.from_assignments(ctx, unpack(item["seedAssignments"]))
     max_churn = event.options.max_churn if event.mode == MODE_INCREMENTAL else None
     res = refine(st, item["seed"], event.options.iterations, event.options.time_budget_ms, max_churn)
     return {
         "seed": item["seed"],
-        "assignments": st.assignments(),
+        "assignments": pack(st.assignments()),
         "cost": round(res.cost, 4),
         "iterations": res.iterations,
         "timedOut": res.timed_out,
@@ -125,10 +129,11 @@ def finalize(state: dict, saver: Saver | None = None, now: Callable[[], float] =
     chosen = None
     rejected = 0
     for cand in sorted(candidates, key=lambda c: (c["cost"], c["seed"] is None, c["seed"] or 0)):
-        if verify_plan(event, cand["assignments"]):
+        assignments = unpack(cand["assignments"])
+        if verify_plan(event, assignments):
             rejected += 1
             continue
-        chosen = cand
+        chosen = {**cand, "assignments": assignments}
         break
 
     meta = state["meta"]
@@ -149,7 +154,7 @@ def finalize(state: dict, saver: Saver | None = None, now: Callable[[], float] =
     version = meta["baseVersion"] + 1
     if saver is not None:
         try:
-            version = saver(meta["eventId"], meta["baseVersion"], plan, state["request"])
+            version = saver(meta["eventId"], meta["baseVersion"], plan, unpack(state["request"]))
         except VersionConflict as exc:
             return {
                 "status": STATUS_CONFLICT,

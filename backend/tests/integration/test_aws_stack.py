@@ -109,6 +109,21 @@ def test_state_machine_solves_saves_and_resolves(aws, wedding, late_family, sche
     assert stale["status"] == "CONFLICT"
 
 
+def test_largest_event_fits_between_the_steps(aws):
+    """2,000 guests and eight searches: the runner fails any state over the 256 KB Step Functions limit."""
+    request = {
+        "eventId": "large",
+        "tables": [{"id": f"T{i:03}", "name": f"Table {i}", "capacity": 10, "warmth": i % 11, "accessible": i % 4 == 0} for i in range(220)],
+        "parties": [{"id": f"P{i:03}", "name": f"Family {i}", "keepTogether": True} for i in range(400)],
+        "guests": [{"id": f"G{i:04}", "name": f"Guest number {i}", "partyId": f"P{i // 5:03}", "rsvp": "yes"} for i in range(2000)],
+        "options": {"tries": 8, "iterations": 200, "seed": 1, "timeBudgetMs": 1000},
+    }
+    trace = []
+    out = run(load_definition(), request, _lambdas(), trace)
+    assert out["status"] == "SOLVED" and out["plan"]["stats"]["seated"] == 2000
+    assert DynamoPlanRepository(TABLE).latest("large")["request"]["guests"][0]["name"] == "Guest number 0"
+
+
 def test_state_machine_reports_invalid_and_infeasible(aws, impossible, schemas):
     bad = run(load_definition(), {"eventId": "x", "tables": [], "guests": [{"id": "A"}, {"id": "A"}]}, _lambdas())
     assert bad["status"] == "INVALID" and bad["eventId"] == "x"
