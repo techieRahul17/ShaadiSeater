@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { Progress, SolveRequest } from "../api/types";
+import type { Progress, RunCost, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
+import { CostDialog } from "../components/CostDialog";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
@@ -26,6 +27,7 @@ import {
   warmthColor,
   withGuests,
 } from "../lib/plan";
+import { dollars } from "../lib/cost";
 import { errorText, forgetPlan, latestVersion, loadedPlan, restorePlan, seat } from "../lib/plans";
 import { go, links } from "../lib/route";
 
@@ -53,6 +55,8 @@ export function PlanPage({ id }: { id: string }) {
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
   const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | "share" | null>(null);
+  const [runCost, setRunCost] = useState<RunCost | null>(null);
+  const [shownCost, setShownCost] = useState<{ cost: RunCost; local: boolean } | null>(null);
 
   const current = loadedPlan(id);
   const plan = current?.plan ?? null;
@@ -112,6 +116,7 @@ export function PlanPage({ id }: { id: string }) {
     setElapsed(0);
     setNotice(null);
     setProgress(null);
+    setRunCost(null);
     setSelected(null);
     setFound(null);
     setFocus(null);
@@ -119,6 +124,7 @@ export function PlanPage({ id }: { id: string }) {
     try {
       const attempt = await seat(target, list, build, setProgress);
       const { status, plan: next, problems } = attempt.result;
+      setRunCost(attempt.result.cost ?? null);
       if (status === "SOLVED" && next) {
         setNotice({
           kind: "solved",
@@ -246,7 +252,14 @@ export function PlanPage({ id }: { id: string }) {
           onDismiss={() => setNotice(null)}
         />
       )}
-      {progress && (busy || notice) && <WorkflowProgress progress={progress} running={!!busy} />}
+      {progress && (busy || notice) && (
+        <WorkflowProgress
+          progress={progress}
+          running={!!busy}
+          cost={runCost}
+          onCost={() => runCost && setShownCost({ cost: runCost, local: progress.source === "local" })}
+        />
+      )}
 
       <PageHeader
         title={event.name}
@@ -292,7 +305,14 @@ export function PlanPage({ id }: { id: string }) {
             [
               "Solve time",
               plan ? (
-                `${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} searches in parallel`
+                <>
+                  {`${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} searches in parallel`}
+                  {current?.cost && (
+                    <button type="button" className="link" onClick={() => setShownCost({ cost: current.cost!, local: !!current.local })}>
+                      About {dollars(current.cost.usd)} on AWS
+                    </button>
+                  )}
+                </>
               ) : (
                 <span className="mut">Not seated yet</span>
               ),
@@ -483,6 +503,7 @@ export function PlanPage({ id }: { id: string }) {
       {dialog === "download" && plan && <DownloadDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
+      {shownCost && <CostDialog {...shownCost} onClose={() => setShownCost(null)} />}
       {dialog === "share" && plan && <ShareDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
       {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}
     </Shell>

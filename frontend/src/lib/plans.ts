@@ -1,5 +1,5 @@
 import { apiBaseUrl, getSavedPlan, solveAndWait } from "../api/client";
-import type { JobResult, Plan, Progress, SolveRequest } from "../api/types";
+import type { JobResult, Plan, Progress, RunCost, SolveRequest } from "../api/types";
 import { type StoredEvent, demoWedding, getEvent, nameFromId, requestOf, saveEvent, withRules } from "./events";
 
 export interface LoadedPlan {
@@ -7,6 +7,9 @@ export interface LoadedPlan {
   request: SolveRequest;
   plan: Plan;
   seconds?: number;
+  cost?: RunCost;
+  /** Solved by the local server, not on AWS. */
+  local?: boolean;
   /** The same guest list planned from scratch, only to compare with. Never saved. */
   scratch?: { plan: Plan; seconds: number };
 }
@@ -42,7 +45,7 @@ export async function restorePlan(eventId: string): Promise<LoadedPlan | null> {
   const result: LoadedPlan = {
     request: base,
     plan: { ...saved.plan, version: saved.version },
-    seconds: current ? event.saved?.seconds : undefined,
+    ...(current && { seconds: event.saved?.seconds, cost: event.saved?.cost, local: event.saved?.local }),
   };
   loaded.set(eventId, result);
   if (!current) {
@@ -74,11 +77,13 @@ export async function seat(
   if (result.progress) onProgress?.(result.progress);
   if (result.status === "SOLVED" && result.plan) {
     const seconds = (performance.now() - started) / 1000;
-    loaded.set(event.id, { request, plan: result.plan, seconds });
+    const { cost } = result;
+    const local = result.progress?.source === "local";
+    loaded.set(event.id, { request, plan: result.plan, seconds, cost, local });
     saveEvent({
       ...(getEvent(event.id) ?? event),
       request: list === demoWedding ? undefined : listOnly(event.id, list),
-      saved: { version: result.plan.version, seated: result.plan.stats.seated, at: Date.now(), seconds },
+      saved: { version: result.plan.version, seated: result.plan.stats.seated, at: Date.now(), seconds, cost, local },
       blocked: undefined,
     });
   }

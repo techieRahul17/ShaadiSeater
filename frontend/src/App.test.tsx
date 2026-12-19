@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import * as client from "./api/client";
-import type { Plan, Progress, SolveRequest, StepState } from "./api/types";
+import type { Plan, Progress, RunCost, SolveRequest, StepState } from "./api/types";
 import template from "../../data/templates/guest-list-template.csv?raw";
 import { allEvents, forgetEvents, nameFromId, newEventId } from "./lib/events";
 import { forgetPlan } from "./lib/plans";
@@ -202,6 +202,31 @@ describe("seating plan", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("region", { name: "Solve workflow" })).not.toBeInTheDocument();
+  });
+
+  it("shows what a run costs on AWS, and still knows after a reload", async () => {
+    const cost: RunCost = {
+      usd: 0.00055,
+      region: "ap-south-1",
+      items: [
+        { service: "lambda", quantity: 14, gbSeconds: 11.2, usd: 0.00015 },
+        { service: "step-functions", quantity: 12, usd: 0.0004 },
+      ],
+    };
+    const progress: Progress = { source: "step-functions", steps: [{ id: "validate", state: "done", ms: 90 }], searches: { total: 4, done: 4 } };
+    solve.mockResolvedValueOnce({ ...solved(), cost, progress });
+    const page = await openDemo();
+    fireEvent.click(button("Seat everyone"));
+    expect(await screen.findByText(/This run cost about/)).toHaveTextContent("This run cost about $0.00055");
+    fireEvent.click(button("See the cost by service"));
+    const dialog = screen.getByRole("dialog", { name: "What this run costs on AWS" });
+    expect(within(dialog).getByText("$0.55")).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("row")[1]).toHaveTextContent("Step Functions12 workflow steps$0.0004073%");
+    page.unmount();
+
+    saved.mockResolvedValue({ version: 1, plan: plan() });
+    reload();
+    expect(await screen.findByRole("button", { name: "About $0.00055 on AWS" })).toBeInTheDocument();
   });
 
   it("shows which workflow step refused an impossible list", async () => {

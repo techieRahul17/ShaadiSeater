@@ -108,6 +108,13 @@ export interface Progress {
   searches: { total: number; done: number };
 }
 
+/** What a finished run cost on AWS, estimated by the server. Optional: older servers don't send it. */
+export interface RunCost {
+  usd: number;
+  region: string;
+  items: { service: "step-functions" | "lambda" | "api-gateway" | "dynamodb"; quantity: number; gbSeconds?: number; usd: number }[];
+}
+
 export interface JobResult {
   jobId?: string;
   status: JobStatus;
@@ -117,4 +124,5 @@ export interface JobResult {
   problems?: Problem[];
   warnings?: Problem[];
   progress?: Progress;
+  cost?: RunCost;
 }

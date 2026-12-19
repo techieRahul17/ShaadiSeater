@@ -41,6 +41,7 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
 - **Shows the cloud at work.** While a plan is made, the page follows the Step Functions workflow live: each step, how long it took, and the parallel searches finishing one by one. A refused list shows the exact step that stopped it.
+- **Shows what it costs.** Every run reports an estimate of its AWS cost, service by service, worked out from its own Step Functions history and the published Mumbai prices.
 - **Lets guests find their own seat.** One QR code, on screen or on a printed poster. A guest scans it, types their name and sees their table, who sits with them and where it is in the hall. No app, and the code never changes after a late RSVP.
 - **Shares seats on WhatsApp.** Every family gets its own message and a link that opens straight on its seats. After a late change, the families with a new table come first and their message says so. The app never asks for phone numbers.
 - **Prints the result.** An A3 seating chart, an A to Z list, a card for each table and a QR poster for the entrance, plus a spreadsheet for the caterers.
@@ -56,6 +57,7 @@ Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 att
 | Late family of six | All six seated together, 9 of 388 existing guests moved |
 | The same late family, planned from scratch | 367 of 388 existing guests would have moved |
 | Impossible request | Refused, with both reasons listed |
+| Estimated AWS cost of one plan, at these timings | About $0.0004, or $0.42 for 1,000 plans |
 
 ![An impossible request is refused: 16 guests over capacity, and a keep-together family containing a keep-apart pair](assets/impossible-request.png)
 
@@ -108,7 +110,7 @@ npm run dev
 
 Open <http://localhost:5173>, then:
 
-1. Open the demo wedding and select **Seat everyone**. Watch the workflow steps complete one by one.
+1. Open the demo wedding and select **Seat everyone**. Watch the workflow steps complete one by one, then select **See the cost by service**.
 2. Select a table to see who sits there and what they need, or use **Find a guest** to look someone up.
 3. Select **Add a late family** and follow the arrows to see how few guests move.
 4. Select **Compare with starting again** to see how many would have moved without the repair.
@@ -182,12 +184,16 @@ The solver is plain Python with no third-party dependencies. It treats some rule
 
 The weights are in [`backend/src/seating/cost.py`](backend/src/seating/cost.py).
 
+### What a run costs
+
+Step Functions is the largest part, because it charges for each state entered and the Lambda functions are short. The estimate in [`backend/src/common/pricing.py`](backend/src/common/pricing.py) uses on-demand prices for `ap-south-1` published on 10 December 2026. It ignores the free tier and leaves out logs, tracing, storage and site hosting. Nothing runs between plans, so an idle event only pays for its stored data.
+
 ## API
 
 | Endpoint | Purpose |
 |---|---|
 | `POST /solve` | Start a solve and return a job id |
-| `GET /plan/{jobId}` | Poll the job for its plan or its list of problems, and how far the workflow has got |
+| `GET /plan/{jobId}` | Poll the job for its plan or its list of problems, how far the workflow has got, and what the run cost |
 | `GET /events/{eventId}/plan` | Fetch the latest saved plan for an event |
 
 A minimal request:
@@ -228,7 +234,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 158 backend tests and 89 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 165 backend tests and 99 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

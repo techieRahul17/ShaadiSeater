@@ -328,6 +328,14 @@ input[type="range"] { accent-color: var(--blue); }
 .wf__lanes i.is-done { background: var(--green); }
 .wf__lanes i.is-running { background: var(--blue); animation: wait 700ms ease-in-out infinite alternate; }
 
+/* ---- what a run costs ---- */
+.wf__cost { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cost__total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.cost__total strong { font-size: 36px; line-height: 44px; }
+.cost__share { display: flex; align-items: center; gap: 10px; }
+.cost__share > i { width: 96px; height: 8px; flex: none; border-radius: 4px; background: #f0f2f4; overflow: hidden; }
+.cost__share i i { display: block; height: 100%; background: var(--blue); }
+
 /* ---- repair or start again ---- */
 .versus { display: grid; gap: 10px; }
 .versus__row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 12px; }
@@ -447,6 +455,7 @@ input[type="range"] { accent-color: var(--blue); }
   .wizard__foot .btn--primary { flex: 1 1 auto; white-space: normal; }
   .modal__body, .modal__in > footer { padding-left: 16px; padding-right: 16px; }
   .modal__in > header { padding-left: 16px; }
+  .cost__list tr > :last-child { display: none; }
   .versus__row, .versus__row dd { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .qrshow { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .qrshow__code { max-width: 260px; }
