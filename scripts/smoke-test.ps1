@@ -3,7 +3,7 @@
 #   . .\scripts\aws-env.ps1
 #   .\scripts\smoke-test.ps1
 #
-# Checks: 400-guest solve, late-RSVP re-solve, impossible request, dry run, guest replies, bad request, latest-plan read.
+# Checks: 400-guest solve, late-RSVP re-solve, impossible request, dry run, guest replies, the assistant, bad request, latest-plan read.
 # It uses a fresh eventId each run, so it never clashes with the demo's saved plans.
 
 param([string]$ApiUrl = "")
@@ -90,7 +90,19 @@ do { Start-Sleep -Milliseconds 700; $after = Invoke-RestMethod "$ApiUrl/plan/$($
 Check ($after.status -eq "SOLVED" -and $after.version -eq 3) "saved as version 3"
 Check ($after.plan.stats.churn -eq 0 -and @($after.plan.removed).Count -eq 1) "one seat freed, nobody else moved"
 
-Write-Host "`n7. Bad request and latest plan"
+Write-Host "`n7. The assistant understands a command"
+$ask = @{
+    message = "Seat Ramesh Chacha's family at table 10"
+    tables  = $wedding.tables
+    parties = $wedding.parties
+    guests  = @($wedding.guests | Select-Object id, name, partyId, rsvp, @{ n = "tableId"; e = { $first.plan.assignments.($_.id) } })
+} | ConvertTo-Json -Depth 20 -Compress
+$said = Invoke-RestMethod -Method Post -Uri "$ApiUrl/assistant" -ContentType "application/json" -Body ([Text.Encoding]::UTF8.GetBytes($ask))
+Check (@($said.actions).Count -eq 1 -and $said.actions[0].type -eq "seat" -and $said.actions[0].tableId -eq "T10") "one action: seat them at table 10"
+if ($said.engine -eq "bedrock") { Write-Host "  Answered by Amazon Bedrock" }
+else { Write-Host "  NOTE  Bedrock did not answer, so the simple reader did. Open the model once in the Bedrock playground, then run this again." -ForegroundColor Yellow }
+
+Write-Host "`n8. Bad request and latest plan"
 try {
     Invoke-RestMethod -Method Post -Uri "$ApiUrl/solve" -ContentType "application/json" -Body '{"tables":[]}' | Out-Null
     Check $false "missing eventId returns 400"

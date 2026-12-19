@@ -13,6 +13,13 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, prod]
+  AssistantModelId:
+    Type: String
+    Default: global.anthropic.claude-opus-5-5
+    AllowedPattern: "[a-z]+\\.anthropic\\.[A-Za-z0-9.:-]+"
+    Description: >
+      Bedrock inference profile for the voice assistant. Open the model once in the Bedrock playground first.
+      Without access the assistant still understands simple commands. in.anthropic.claude-sonnet-5 stays inside India.
 
 Globals:
   Function:
@@ -117,6 +124,11 @@ Resources:
           HttpMethod: "*"
           ThrottlingRateLimit: 50
           ThrottlingBurstLimit: 100
+        # Every question to the assistant is a paid model call. (~1 is how API Gateway writes a slash here.)
+        - ResourcePath: "/~1assistant"
+          HttpMethod: POST
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
       # Errors raised by API Gateway itself (throttled, timed out) need CORS headers too,
       # or the browser reports them as an unexplained network failure.
       GatewayResponses:
@@ -207,6 +219,31 @@ Resources:
           Properties:
             RestApiId: !Ref SeatingApi
             Path: /events/{eventId}/rsvp
+            Method: post
+
+  ApiAssistantFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.api.assistant_handler
+      Description: POST /assistant - turn what the planner says into seating changes, with Amazon Bedrock
+      MemorySize: 256
+      Environment:
+        Variables:
+          ASSISTANT_MODEL_ID: !Ref AssistantModelId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${AssistantModelId}"
+                # An inference profile picks the region, so the model itself has to be allowed in all of them.
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.*"
+      Events:
+        Assistant:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SeatingApi
+            Path: /assistant
             Method: post
 
 Outputs:

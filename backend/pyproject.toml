@@ -33,7 +33,7 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "SIM"]
 ignore = ["SIM102", "SIM105", "SIM108", "SIM110", "N818"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["seating", "common", "handlers", "builders", "asl_runner", "cfn"]
+known-first-party = ["assistant", "seating", "common", "handlers", "builders", "asl_runner", "cfn"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E501"]

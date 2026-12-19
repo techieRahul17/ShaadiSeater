@@ -1,0 +1,218 @@
+import json
+
+import pytest
+
+from assistant import basic, understand
+from assistant.hall import MAX_PEOPLE, check, parse
+from handlers import api
+
+BODY = {
+    "message": "Seat Ramesh Chacha's family at table 10",
+    "tables": [
+        {"id": "T10", "name": "Table 10", "capacity": 10, "warmth": 4},
+        {"id": "T21", "name": "Table 21", "capacity": 10, "warmth": 9, "zone": "fireplace"},
+        {"id": "HT", "name": "Head table", "capacity": 4, "warmth": 5},
+    ],
+    "parties": [
+        {"id": "P1", "name": "Ramesh Chacha's family", "keepTogether": True},
+        {"id": "P2", "name": "Mehta family"},
+        {"id": "P3", "name": "Mehta family"},
+    ],
+    "guests": [
+        {"id": "G1", "name": "Ramesh Chacha", "partyId": "P1", "tableId": "T21", "rsvp": "yes"},
+        {"id": "G2", "name": "Geeta Chachi", "partyId": "P1", "tableId": "T21", "rsvp": "yes"},
+        {"id": "G3", "name": "Arjun Mehta", "partyId": "P2", "tableId": "T10", "rsvp": "yes", "needs": ["wheelchair"]},
+        {"id": "G4", "name": "Neha Mehta", "partyId": "P3", "tableId": "T21", "rsvp": "pending"},
+        {"id": "G5", "name": "Dadiji Kamala Sharma", "tableId": "T10", "rsvp": "yes", "apartFrom": ["G1"]},
+        {"id": "G6", "name": "Suresh Iyer", "tableId": None, "rsvp": "no"},
+    ],
+}
+
+
+def hall():
+    return parse(BODY)[2]
+
+
+def said(text):
+    return basic.read(text, hall())
+
+
+# ---- the simple reader ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "action"),
+    [
+        ("Seat Ramesh Chacha's family at table 10.", {"type": "seat", "guestIds": ["G1", "G2"], "tableId": "T10"}),
+        ("Please move my uncle Suresh to table number twenty one", {"type": "seat", "guestIds": ["G6"], "tableId": "T21"}),
+        ("put Geeta Chachi and Neha Mehta on the head table", {"type": "seat", "guestIds": ["G2", "G4"], "tableId": "HT"}),
+        ("Move the Mehta family from table 21 to table ten", {"type": "seat", "guestIds": ["G4"], "tableId": "T10"}),
+        ("Seat Arjun Mehta with Neha Mehta", {"type": "seat", "guestIds": ["G3"], "tableId": "T21"}),
+        ("Keep Ramesh Chacha and Suresh Iyer apart", {"type": "keep_apart", "guestIds": ["G1"], "otherIds": ["G6"], "on": True}),
+        ("Don't seat Arjun Mehta next to Neha Mehta", {"type": "keep_apart", "guestIds": ["G3"], "otherIds": ["G4"], "on": True}),
+        ("Arjun Mehta and Neha Mehta can sit together again", {"type": "keep_apart", "guestIds": ["G3"], "otherIds": ["G4"], "on": False}),
+        ("Dadi needs a warm seat", {"type": "need", "guestIds": ["G5"], "need": "warm", "on": True}),
+        ("Seat Dadiji near the heater", {"type": "need", "guestIds": ["G5"], "need": "warm", "on": True}),
+        ("Neha Mehta uses a wheelchair", {"type": "need", "guestIds": ["G4"], "need": "wheelchair", "on": True}),
+        ("Arjun Mehta can't come", {"type": "attendance", "guestIds": ["G3"], "coming": False}),
+        ("Suresh is coming after all", {"type": "attendance", "guestIds": ["G6"], "coming": True}),
+        ("Split Ramesh Chacha's family", {"type": "keep_family_together", "partyId": "P1", "on": False}),
+        ("Let Ramesh Chacha sit anywhere", {"type": "unpin", "guestIds": ["G1"]}),
+    ],
+)
+def test_everyday_commands(text, action):
+    assert said(text) == {"reply": "", "actions": [action], "show": None}
+
+
+@pytest.mark.parametrize(
+    ("text", "reply", "show"),
+    [
+        ("Where is Dadi?", "Dadiji Kamala Sharma is at Table 10.", {"tableId": "T10", "guestId": "G5"}),
+        ("Who is at table 10?", "Table 10: Arjun Mehta, Dadiji Kamala Sharma. 8 seats are free.", {"tableId": "T10"}),
+        ("How many seats are free?", "19 seats are free.", None),
+        ("Where is Suresh?", "Suresh Iyer has no seat in this plan.", None),
+    ],
+)
+def test_questions_change_nothing(text, reply, show):
+    assert said(text) == {"reply": reply, "actions": [], "show": show}
+
+
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [
+        ("Seat Mehta at table 10", "Arjun Mehta, Neha Mehta"),
+        ("The Mehta family is not coming", "at Table 10 and Table 21"),
+        ("Seat Vikram at table 10", "can't find vikram"),
+        ("Seat Arjun Mehta at table 99", "no table 99"),
+        ("Sing me a song", basic.HELP),
+    ],
+)
+def test_it_asks_instead_of_guessing(text, part):
+    out = said(text)
+    assert part in out["reply"] and out["actions"] == []
+
+
+# ---- what is let through ----------------------------------------------------
+
+
+def test_only_real_people_and_tables_get_through():
+    raw = [
+        {"type": "seat", "guestIds": ["G1", "nobody"], "tableId": "T10"},
+        {"type": "seat", "guestIds": ["G1"], "tableId": "T99"},
+        {"type": "seat", "guestIds": [], "tableId": "T10"},
+        {"type": "delete_everything", "guestIds": ["G1"]},
+        {"type": "need", "guestIds": ["G1"], "need": "gold"},
+        {"type": "attendance", "guestIds": ["G1"], "coming": "no"},
+        {"type": "add_guests", "family": "Verma\nfamily", "names": ["Ravi  Verma", " ", 7]},
+        "seat",
+    ]
+    assert check(hall(), raw) == [
+        {"type": "seat", "guestIds": ["G1"], "tableId": "T10"},
+        {"type": "add_guests", "family": "Verma family", "names": ["Ravi Verma"]},
+    ]
+    assert check(hall(), "seat") == []
+
+
+def test_one_sentence_cannot_empty_the_hall():
+    big = {**BODY, "guests": [{"id": f"G{i}", "name": f"Guest {i}"} for i in range(MAX_PEOPLE + 1)]}
+    everyone = [g["id"] for g in big["guests"]]
+    assert check(parse(big)[2], [{"type": "attendance", "guestIds": everyone, "coming": False}]) == []
+
+
+@pytest.mark.parametrize("change", [{"message": " "}, {"message": "x" * 501}, {"guests": "all"}, {"tables": [{"name": "no id"}]}])
+def test_unusable_requests_are_refused(change):
+    out = api.assistant_handler({"body": json.dumps({**BODY, **change})})
+    assert out["statusCode"] == 400
+
+
+# ---- Bedrock ----------------------------------------------------------------
+
+
+class Model:
+    """Answers like the Converse API and remembers what it was sent."""
+
+    def __init__(self, *content, stop="end_turn", error=None):
+        self.content, self.stop, self.error, self.sent = list(content), stop, error, None
+
+    def converse(self, **kwargs):
+        self.sent = kwargs
+        if self.error:
+            raise self.error
+        return {"stopReason": self.stop, "output": {"message": {"role": "assistant", "content": self.content}}, "usage": {"inputTokens": 1}}
+
+
+def tool(name, given):
+    return {"toolUse": {"toolUseId": "t1", "name": name, "input": given}}
+
+
+@pytest.fixture(autouse=True)
+def model_id(monkeypatch):
+    monkeypatch.setenv("ASSISTANT_MODEL_ID", "global.anthropic.test")
+
+
+def test_bedrock_changes_are_checked_and_its_words_are_not_used():
+    actions = [{"type": "seat", "partyIds": ["P1"], "tableId": "T10"}]
+    thinking = {"reasoningContent": {"reasoningText": {"text": "", "signature": "s"}}}
+    model = Model(thinking, {"text": "Done!"}, tool("change_seating", {"actions": actions}), stop="tool_use")
+    assert understand(BODY, model) == {
+        "reply": "",
+        "actions": [{"type": "seat", "guestIds": ["G1", "G2"], "tableId": "T10"}],
+        "show": None,
+        "engine": "bedrock",
+    }
+
+
+def test_bedrock_answers_can_point_at_the_plan():
+    model = Model({"text": "Dadi is at Table 10."}, tool("show_on_plan", {"guestId": "G5"}), stop="tool_use")
+    out = understand(BODY, model)
+    assert out["reply"] == "Dadi is at Table 10." and out["show"] == {"tableId": "T10", "guestId": "G5"}
+
+
+def test_half_understood_changes_are_not_made():
+    actions = [{"type": "seat", "guestIds": ["G1"], "tableId": "T10"}, {"type": "seat", "guestIds": ["G77"], "tableId": "T10"}]
+    out = understand(BODY, Model(tool("change_seating", {"actions": actions}), stop="tool_use"))
+    assert out["actions"] == [] and "couldn't match" in out["reply"]
+
+
+def test_the_request_is_valid_for_converse():
+    """boto3 checks the shape before it sends anything, so a typo shows up here and not in Lambda."""
+    import boto3
+    from botocore.stub import Stubber
+
+    client = boto3.client("bedrock-runtime", region_name="ap-south-1", aws_access_key_id="x", aws_secret_access_key="x")
+    answer = {
+        "output": {"message": {"role": "assistant", "content": [{"text": "Hello."}]}},
+        "stopReason": "end_turn",
+        "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+        "metrics": {"latencyMs": 1},
+    }
+    with Stubber(client) as stub:
+        stub.add_response("converse", answer)
+        assert understand(BODY, client)["reply"] == "Hello."
+
+
+def test_turns_alternate_and_the_hall_is_cached_first():
+    history = [{"role": "assistant", "text": "Which Mehta?"}, {"role": "user", "text": "a"}, {"role": "user", "text": "b"}, {"role": "system", "text": "x"}]
+    model = Model({"text": "ok"})
+    understand({**BODY, "history": history}, model)
+    sent = model.sent["messages"]
+    assert [m["role"] for m in sent] == ["user", "assistant", "user"]
+    assert "G5|Dadiji Kamala Sharma||T10|apart from G1" in sent[0]["content"][0]["text"]
+    assert sent[0]["content"][1] == {"cachePoint": {"type": "default"}}
+    assert [c["text"] for c in sent[2]["content"]] == ["a", "b", BODY["message"]]
+    assert "toolChoice" not in model.sent["toolConfig"]  # forcing a tool is refused by newer models
+
+
+@pytest.mark.parametrize(
+    "model",
+    [Model(error=RuntimeError("AccessDenied")), Model({"text": "cut"}, stop="max_tokens"), Model(stop="refusal"), Model()],
+)
+def test_the_simple_reader_steps_in_when_bedrock_cannot_answer(model):
+    out = understand(BODY, model)
+    assert out["engine"] == "basic" and out["actions"][0]["tableId"] == "T10"
+
+
+def test_without_a_model_the_handler_still_answers(monkeypatch):
+    monkeypatch.delenv("ASSISTANT_MODEL_ID")
+    out = api.assistant_handler({"body": json.dumps(BODY)})
+    assert out["statusCode"] == 200 and json.loads(out["body"])["engine"] == "basic"

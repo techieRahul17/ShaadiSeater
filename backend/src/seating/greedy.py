@@ -162,7 +162,12 @@ def greedy_seed(ctx: Context) -> SeatingState:
             _eject_and_place(state, u)
 
     if ctx.prev_table:
-        newcomers = [u for u in remaining if not any(g in ctx.prev_table for g in ctx.units[u].guest_ids)]
+        wanted = ctx.event.seek_warmth
+        newcomers = [
+            u.index
+            for u in ctx.units
+            if not u.locked and (wanted.intersection(u.guest_ids) or not any(g in ctx.prev_table for g in u.guest_ids))
+        ]
         warm_repair(state, newcomers, ctx.event.options.max_churn)
     return state
 
@@ -173,7 +178,7 @@ def _warmth_cost(ctx: Context, u: int, t: int) -> float:
 
 
 def warm_repair(state: SeatingState, units: list[int], max_churn: int) -> list[int]:
-    """Bounded repair for late RSVPs: a newcomer who needs warmth but landed somewhere cold
+    """Bounded repair for late RSVPs, and for guests a warm seat was just asked for: one who sits somewhere cold
     trades places with a few guests who don't need warmth at a warmer table.
 
     Each repair moves a newcomer unit to the warmer table and the swapped-out guests into
@@ -215,6 +220,7 @@ def warm_repair(state: SeatingState, units: list[int], max_churn: int) -> list[i
             if moved > ctx.capacity[a] - (state.occ[a] - unit.size):
                 continue
             extra_churn = sum(1 for r in swap_out for g in ctx.units[r].guest_ids if ctx.prev_table.get(g) == t)
+            extra_churn += sum(1 for g in unit.guest_ids if ctx.prev_table.get(g) == a)
             if state.churn + extra_churn > max_churn:
                 continue
             key = (_warmth_cost(ctx, u, t), moved, t)

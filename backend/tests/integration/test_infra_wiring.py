@@ -82,6 +82,7 @@ def test_api_routes_match_the_contract(template):
         ("GET", "/plan/{jobId}"),
         ("GET", "/events/{eventId}/plan"),
         ("POST", "/events/{eventId}/rsvp"),
+        ("POST", "/assistant"),
     }
 
 
@@ -95,6 +96,16 @@ def test_public_api_is_throttled_and_gateway_errors_carry_cors(template):
     assert api["MethodSettings"][0]["ThrottlingRateLimit"] > 0
     for kind in ("DEFAULT_4XX", "DEFAULT_5XX"):
         assert "Access-Control-Allow-Origin" in api["GatewayResponses"][kind]["ResponseParameters"]["Headers"]
+
+
+def test_assistant_may_only_call_the_model_and_is_throttled_harder(template):
+    fn = template["Resources"]["ApiAssistantFunction"]["Properties"]
+    (statement,) = [s for p in fn["Policies"] for s in p["Statement"]]
+    assert statement["Action"] == "bedrock:InvokeModel"
+    assert fn["Environment"]["Variables"]["ASSISTANT_MODEL_ID"] == {"Ref": "AssistantModelId"}
+    assert re.fullmatch(template["Parameters"]["AssistantModelId"]["AllowedPattern"], template["Parameters"]["AssistantModelId"]["Default"])
+    everyone, assistant = template["Resources"]["SeatingApi"]["Properties"]["MethodSettings"]
+    assert assistant["ResourcePath"] == "/~1assistant" and assistant["ThrottlingRateLimit"] < everyone["ThrottlingRateLimit"]
 
 
 def test_plans_table_keys_match_repository(template):
@@ -124,4 +135,4 @@ def test_cost_estimate_uses_the_real_memory_sizes(template):
     size = {n: r["Properties"].get("MemorySize", default) for n, r in template["Resources"].items() if r["Type"] == "AWS::Serverless::Function"}
     assert size["RefineFunction"] == pricing.REFINE_MEMORY_MB
     assert {size[f"{n}Function"] for n in ("Validate", "Feasibility", "Seed", "Finalize")} == {pricing.DEFAULT_MEMORY_MB}
-    assert {size[f"Api{n}Function"] for n in ("Solve", "Plan", "Latest", "Rsvp")} == {pricing.API_MEMORY_MB}
+    assert {size[f"Api{n}Function"] for n in ("Solve", "Plan", "Latest", "Rsvp", "Assistant")} == {pricing.API_MEMORY_MB}

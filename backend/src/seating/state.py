@@ -46,7 +46,12 @@ class Context:
             for ti, t in enumerate(self.tables):
                 moved = sum(1 for gid in u.guest_ids if gid in self.prev_table and self.prev_table[gid] != ti)
                 warm = sum(
-                    warmth_penalty(self.guest[gid], t, weights, newcomer=bool(self.prev_table) and gid not in self.prev_table)
+                    warmth_penalty(
+                        self.guest[gid],
+                        t,
+                        weights,
+                        newcomer=bool(self.prev_table) and (gid not in self.prev_table or gid in event.seek_warmth),
+                    )
                     for gid in u.guest_ids
                 )
                 churn_row.append(moved)

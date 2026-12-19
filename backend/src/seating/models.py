@@ -91,6 +91,7 @@ class Event:
     previous: dict[str, str] | None = None  # guest id -> table id of the plan being repaired
     options: Options = field(default_factory=Options)
     dry_run: bool = False  # solve and report, but never save
+    seek_warmth: frozenset[str] = frozenset()  # re-solve only: seated guests whose warm seat is worth a few moves
 
     @property
     def total_seats(self) -> int:

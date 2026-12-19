@@ -3,7 +3,8 @@
     python scripts/dev_server.py            # http://localhost:8787
 
 Implements the exact contract of the deployed API (schemas in contract/):
-    POST /solve, GET /plan/{jobId}, GET /events/{eventId}/plan, POST /events/{eventId}/rsvp
+    POST /solve, GET /plan/{jobId}, GET /events/{eventId}/plan, POST /events/{eventId}/rsvp, POST /assistant
+The assistant uses its simple reader here. To try Bedrock, set ASSISTANT_MODEL_ID, AWS_REGION and AWS credentials.
 Solves run in a background thread so the frontend's polling loop is exercised
 for real. Plans are kept in memory and lost on restart.
 """
@@ -22,6 +23,8 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from assistant import understand  # noqa: E402
+from assistant.hall import BadRequest  # noqa: E402
 from common.http import MAX_BODY_BYTES, cors_headers  # noqa: E402
 from common.plans_repo import InMemoryPlanRepository, written_bytes  # noqa: E402
 from common.pricing import from_progress  # noqa: E402
@@ -68,7 +71,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         reply_to = re.fullmatch(r"/events/([^/]+)/rsvp", self.path)
-        if self.path.rstrip("/") != "/solve" and not reply_to:
+        asking = self.path == "/assistant"
+        if self.path.rstrip("/") != "/solve" and not reply_to and not asking:
             return self._error(404, "NOT_FOUND", self.path)
         length = int(self.headers.get("Content-Length", 0))
         if length > MAX_BODY_BYTES:
@@ -77,6 +81,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"null")
         except json.JSONDecodeError as exc:
             return self._error(400, "INVALID_JSON", exc.msg)
+        if asking:
+            try:
+                return self._send(200, understand(body))
+            except BadRequest as exc:
+                return self._error(400, "INVALID_REQUEST", str(exc))
         if reply_to:
             record = REPO.latest(unquote(reply_to.group(1)))
             if not record:

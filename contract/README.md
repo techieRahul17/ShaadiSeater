@@ -41,6 +41,7 @@ Only `eventId`, `tables` and `guests` are required.
 | `guests[].name` | Leave empty for an unnamed plus-one. The seat is held, and keep-apart rules on it are ignored. |
 | `guests[].keepApart` | Guest ids. Listing the rule on one side is enough. |
 | `guests[].locked`, `guests[].tableId` | Together, pin a guest to a table. |
+| `seekWarmth` | Incremental mode only. Guest ids a warm seat was just asked for. Their current table doesn't hold them back as much, so a few extra guests may move. |
 | `dryRun` | `true` solves and returns a plan but saves nothing, so `version` is only the number it would have had. Used to compare a repair with planning from scratch. |
 | `previousAssignments` | Incremental mode only. Maps guest id to table id. If omitted, the guests' `tableId` values are used, then the saved plan at `baseVersion`. |
 
@@ -120,3 +121,35 @@ Records replies from guests and repairs the latest saved plan around them, throu
 | `404` | The event has no saved plan |
 
 If nobody needs a new seat, no other guest is moved. If a guest who had declined now says yes, the usual `maxChurn` of 12 applies. A job that ends in `CONFLICT` means another change was saved first: send the same replies again. Guests who answered are saved with `"replied": true`.
+
+## POST /assistant
+
+Turns what the planner said into seating changes. It changes nothing itself: the client applies the actions to its guest list and sends that to `POST /solve` as an incremental solve.
+
+```json
+{
+  "message": "Seat Ramesh Chacha's family at table 10",
+  "history": [{ "role": "user", "text": "..." }, { "role": "assistant", "text": "..." }],
+  "tables": [{ "id": "T10", "name": "Table 10", "capacity": 12, "warmth": 4, "accessible": true, "zone": "center" }],
+  "parties": [{ "id": "P004", "name": "Ramesh Chacha's family", "keepTogether": true }],
+  "guests": [{ "id": "G0010", "name": "Ramesh Chacha", "partyId": "P004", "tableId": "T03", "rsvp": "yes", "needs": ["elderly"], "apartFrom": ["G0012"] }]
+}
+```
+
+```json
+{ "reply": "", "actions": [{ "type": "seat", "guestIds": ["G0010", "G0011"], "tableId": "T10" }], "show": null, "engine": "bedrock" }
+```
+
+Either `actions` has something to do, or `reply` has an answer or a question to read out. `show` may name a `tableId` and `guestId` to point at.
+
+| Action | Fields |
+|---|---|
+| `seat` | `guestIds`, `tableId`: pin them to that table |
+| `unpin` | `guestIds`: let the solver choose again |
+| `keep_apart` | `guestIds`, `otherIds`, `on` |
+| `keep_family_together` | `partyId`, `on` |
+| `need` | `guestIds`, `need` (`warm` or `wheelchair`), `on` |
+| `attendance` | `guestIds`, `coming` |
+| `add_guests` | `family`, `names` |
+
+`engine` is `bedrock`, or `basic` when Bedrock could not be reached and a small built-in reader answered instead. Only ids from the request are ever returned. The response is `400` if the message is missing or longer than 500 characters.

@@ -8,6 +8,7 @@
 
 In a re-solve, a late RSVP left cold costs a flat extra (``newcomer_cold``) so a
 grandmother who RSVPs late still gets a warm seat, at the price of a few moves.
+The same goes for a seated guest someone has just asked a warm seat for (``seek_warmth``).
 
 ``score_breakdown`` recomputes everything from scratch. The search uses the
 incremental version in ``state.py``; tests assert the two always agree.
@@ -38,7 +39,7 @@ DEFAULT_WEIGHTS = Weights()
 
 
 def warmth_penalty(guest: Guest, table: Table, w: Weights = DEFAULT_WEIGHTS, newcomer: bool = False) -> float:
-    """``newcomer``: in a re-solve, a guest who wasn't in the previous plan (a late RSVP)."""
+    """``newcomer``: in a re-solve, a late RSVP, or a guest a warm seat was just asked for."""
     if not guest.needs_warmth:
         return 0.0
     mult = w.both_flags_multiplier if (guest.elderly and guest.warmth_priority) else 1.0
@@ -78,7 +79,7 @@ def score_breakdown(
         if tid is None:
             continue
         occupied[tid] += 1
-        warmth += warmth_penalty(g, tables[tid], w, newcomer=bool(previous) and g.id not in previous)
+        warmth += warmth_penalty(g, tables[tid], w, newcomer=bool(previous) and (g.id not in previous or g.id in event.seek_warmth))
         if previous and g.id in previous and previous[g.id] != tid:
             churn += w.churn
         if g.party_id and not parties[g.party_id].keep_together:

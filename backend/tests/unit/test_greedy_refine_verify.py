@@ -2,6 +2,7 @@ import pytest
 
 from builders import gst, pty, req, tbl
 from seating.greedy import greedy_seed
+from seating.pipeline import run_pipeline
 from seating.refine import refine
 from seating.state import Context, SeatingState
 from seating.validation import parse_request
@@ -235,3 +236,14 @@ def test_warm_repair_respects_max_churn():
     r = req(tables, seated + [gst("NANI", elderly=True)], mode="incremental", previousAssignments=prev, options={"maxChurn": 0})
     st = greedy_seed(ctx_of(r))
     assert st.churn == 0 and st.assignments()["NANI"] == "COLD"
+
+
+def test_a_warm_seat_asked_for_later_is_worth_a_few_moves():
+    tables = [tbl("COLD", 4, warmth=1), tbl("WARM", 4, warmth=9)]
+    guests = [gst(g) for g in "ABCDEFGH"]
+    seats = {g["id"]: "COLD" if i < 4 else "WARM" for i, g in enumerate(guests)}
+    guests[0]["warmthPriority"] = True
+    again = req(tables, guests, mode="incremental", previousAssignments=seats)
+    assert run_pipeline(again)["plan"]["moved"] == []  # on its own, one need isn't worth two moves
+    plan = run_pipeline({**again, "seekWarmth": ["A"]})["plan"]
+    assert plan["assignments"]["A"] == "WARM" and plan["stats"]["churn"] == 2

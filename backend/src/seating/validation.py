@@ -314,6 +314,11 @@ def parse_request(raw: Any, previous_loader: PreviousLoader | None = None) -> tu
     if not isinstance(dry_run, bool):
         problems.append(error("INVALID_REQUEST", "dryRun must be true or false"))
 
+    seek_warmth = raw.get("seekWarmth") or []
+    if not isinstance(seek_warmth, list) or not all(isinstance(g, str) for g in seek_warmth):
+        problems.append(error("INVALID_REQUEST", "seekWarmth must be a list of guest ids"))
+        seek_warmth = []
+
     raw_tables, raw_guests = raw.get("tables", []), raw.get("guests", [])
     if isinstance(raw_guests, list) and len(raw_guests) > MAX_GUESTS:
         return None, [error("TOO_LARGE", f"At most {MAX_GUESTS} guests per request (got {len(raw_guests)})")], []
@@ -363,6 +368,7 @@ def parse_request(raw: Any, previous_loader: PreviousLoader | None = None) -> tu
         previous=previous,
         options=options,
         dry_run=dry_run,
+        seek_warmth=frozenset(seek_warmth) if previous else frozenset(),
     )
     return event, [], warnings
 
@@ -415,6 +421,7 @@ def event_to_request(event: Event) -> dict:
             for g in (*event.guests, *event.declined)
         ],
         "previousAssignments": dict(sorted(event.previous.items())) if event.previous else None,
+        "seekWarmth": sorted(event.seek_warmth),
         "options": {
             "tries": event.options.tries,
             "seed": event.options.seed,

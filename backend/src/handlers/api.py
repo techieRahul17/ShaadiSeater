@@ -4,6 +4,7 @@
     GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings", "progress"?, "cost"?}
     GET  /events/{eventId}/plan  -> 200 latest saved plan for the event (or 404)
     POST /events/{eventId}/rsvp  -> 202 {"jobId", "status": "RUNNING"}   repairs the plan around guests' replies
+    POST /assistant              -> 200 {"reply", "actions", "show", "engine"}   plain words to seating changes
 
 Contract: contract/*.schema.json
 """
@@ -16,6 +17,8 @@ import re
 import uuid
 from functools import lru_cache
 
+from assistant import understand
+from assistant.hall import BadRequest
 from common import pricing, progress
 from common.http import MAX_BODY_BYTES, parse_json_body, problem, respond
 from common.plans_repo import DynamoPlanRepository, written_bytes
@@ -133,3 +136,14 @@ def rsvp_handler(event: dict, context: object = None) -> dict:
     except ReplyError as exc:
         return problem(400, "INVALID_REPLY", str(exc))
     return _start(request) if request else respond(200, {"status": "UNCHANGED"})
+
+
+def assistant_handler(event: dict, context: object = None) -> dict:
+    """What the planner said, as checked actions. Nothing is changed here."""
+    body, err = parse_json_body(event)
+    if err:
+        return err
+    try:
+        return respond(200, understand(body))
+    except BadRequest as exc:
+        return problem(400, "INVALID_REQUEST", str(exc))

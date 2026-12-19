@@ -18,6 +18,11 @@
       "additionalProperties": { "type": "string" },
       "description": "guestId -> tableId of the plan to repair (incremental mode). If omitted, guests' tableId fields or the saved plan at baseVersion are used."
     },
+    "seekWarmth": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Incremental mode only: seated guests a warm seat was just asked for. Moving them is worth a few extra moves."
+    },
     "dryRun": { "type": "boolean", "default": false, "description": "Solve and return the plan, but save nothing." },
     "options": { "$ref": "#/$defs/options" }
   },
