@@ -16,6 +16,7 @@ const guest = (id: string, extra: Partial<TableView["guests"][number]> = {}) => 
   tentative: false,
   moved: false,
   isNew: false,
+  pinned: false,
   ...extra,
 });
 

@@ -161,8 +161,11 @@ export const requestOf = (event: StoredEvent): SolveRequest => event.request ?? 
 
 /** The guest list as the solver should see it: the event's rules applied, nothing else changed. */
 export function withRules(request: SolveRequest, eventId: string, rules: Rules = DEFAULT_RULES): SolveRequest {
+  const tables = new Set(request.tables.map((t) => t.id));
   const guests = request.guests.map((g) => ({
     ...g,
+    // Their table may have been taken out of the hall since they were pinned to it.
+    ...(g.locked && !tables.has(g.tableId ?? "") ? { locked: undefined, tableId: undefined } : {}),
     ...(rules.warmSeats ? {} : { elderly: false, warmthPriority: false }),
     ...(!rules.holdPending && (g.rsvp ?? "pending") === "pending" ? { rsvp: "no" as const } : {}),
   }));

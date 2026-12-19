@@ -438,6 +438,30 @@ input[type="range"] { accent-color: var(--blue); }
 .numbered li { position: relative; display: grid; padding-left: 36px; counter-increment: n; }
 .numbered li::before { content: counter(n); position: absolute; left: 0; top: 4px; width: 24px; height: 24px; border: 2px solid var(--line-2); border-radius: 50%; font-size: 12px; line-height: 20px; font-weight: 700; text-align: center; color: var(--text-2); }
 
+/* ---- the assistant ---- */
+.talk { position: sticky; bottom: 12px; z-index: 4; align-self: center; display: grid; gap: 8px; width: min(720px, 100%); }
+.talk__bar, .talk__card { border: 1px solid var(--edge); background: white; box-shadow: 0 6px 20px rgb(0 7 22 / 18%); }
+.talk__bar { display: flex; align-items: center; gap: 8px; padding: 7px; border-radius: 34px; }
+.talk__bar input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; font-size: 16px; }
+.talk__bar input::placeholder { color: var(--text-2); }
+.talk__bar .iconbtn:disabled { border-color: var(--line); background: none; color: #7d8794; cursor: not-allowed; }
+.talk__mic { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; flex: none; border: 0; border-radius: 50%; background: var(--blue); color: white; cursor: pointer; }
+.talk__mic .icon { width: 22px; height: 22px; }
+.talk__mic:hover { background: var(--blue-dark); }
+.talk__mic:disabled { background: var(--line); color: #7d8794; cursor: not-allowed; }
+.talk__mic.is-on { background: var(--red); animation: hear 1400ms ease-out infinite; }
+@keyframes hear { from { box-shadow: 0 0 0 0 rgb(217 21 21 / 45%); } to { box-shadow: 0 0 0 16px rgb(217 21 21 / 0%); } }
+.talk__card { display: flex; gap: 8px; padding: 14px 8px 16px 20px; border-radius: 20px; }
+.talk__words { flex: 1; min-width: 0; max-height: 34vh; overflow-y: auto; display: grid; gap: 8px; align-content: start; padding-top: 6px; overflow-wrap: anywhere; }
+.talk__tools { display: flex; flex-direction: column; margin-top: -6px; }
+.talk__hello, .talk__assistant { font-size: 16px; line-height: 24px; }
+.talk__hello { font-weight: 700; }
+.talk__user { color: var(--text-2); }
+.talk__wait { display: flex; align-items: center; gap: 8px; }
+.talk__try { display: grid; }
+.talk__try .link { min-height: 32px; }
+.talk__undo { justify-self: start; min-height: 36px; padding: 0 14px; }
+
 /* ---- smaller screens ---- */
 @media (max-width: 1100px) {
   .split, .wizard .split { grid-template-columns: minmax(0, 1fr); }

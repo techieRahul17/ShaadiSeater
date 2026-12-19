@@ -1,4 +1,4 @@
-import type { JobResult, Plan, SolveRequest } from "./types";
+import type { AssistantAnswer, AssistantQuestion, JobResult, Plan, SolveRequest } from "./types";
 
 export interface ClientOptions {
   baseUrl: string;
@@ -103,6 +103,20 @@ export async function sendReplies(eventId: string, replies: Record<string, "yes"
     throw new ApiError(body?.problems?.[0]?.message ?? `The reply could not be sent (${res.status}).`, res.status, body);
   }
   return body.jobId;
+}
+
+/** POST /assistant -> what the planner meant. Changes nothing. */
+export async function askAssistant(question: AssistantQuestion, opts: ClientOptions): Promise<AssistantAnswer> {
+  const f = opts.fetchImpl ?? fetch;
+  const payload = JSON.stringify(question);
+  if (new Blob([payload]).size > MAX_REQUEST_BYTES) throw new ApiError("This guest list is too large for the assistant.", 413);
+  const res = await f(`${opts.baseUrl}/assistant`, { method: "POST", headers: { "Content-Type": "application/json" }, body: payload });
+  const body = (await readJson(res)) as (AssistantAnswer & { problems?: { message: string }[] }) | null;
+  if (!res.ok || !Array.isArray(body?.actions)) {
+    const why = res.status === 429 ? "Too many questions at once. Wait a moment, then try again." : body?.problems?.[0]?.message;
+    throw new ApiError(why ?? `The assistant couldn't answer (${res.status}). Try again.`, res.status, body);
+  }
+  return body;
 }
 
 /** Start a solve and poll until it finishes. ``onTick`` gets the elapsed ms and the job on every poll. */

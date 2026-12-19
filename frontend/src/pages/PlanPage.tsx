@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Progress, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
+import { Assistant } from "../components/Assistant";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
@@ -26,7 +27,7 @@ import {
   warmthColor,
   withGuests,
 } from "../lib/plan";
-import { errorText, forgetPlan, loadedPlan, refreshPlan, restorePlan, seat } from "../lib/plans";
+import { type Attempt, errorText, forgetPlan, loadedPlan, refreshPlan, restorePlan, seat } from "../lib/plans";
 import { newReplies } from "../lib/replies";
 import { go, links } from "../lib/route";
 
@@ -125,6 +126,26 @@ export function PlanPage({ id }: { id: string }) {
     }
   }, [selected]);
 
+  function clearSelection() {
+    setSelected(null);
+    setFound(null);
+    setFocus(null);
+  }
+
+  /** A change the assistant was asked for. It tells the planner how it went, so there is no notice here. */
+  async function runQuietly(label: string, changed: SolveRequest, build: (clean: SolveRequest) => SolveRequest): Promise<Attempt> {
+    setBusy(label);
+    setElapsed(0);
+    setNotice(null);
+    setProgress(null);
+    clearSelection();
+    try {
+      return await seat(event!, changed, build, setProgress);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function run(
     target: StoredEvent,
     label: string,
@@ -136,9 +157,7 @@ export function PlanPage({ id }: { id: string }) {
     setElapsed(0);
     setNotice(null);
     setProgress(null);
-    setSelected(null);
-    setFound(null);
-    setFocus(null);
+    clearSelection();
     const started = performance.now();
     try {
       const attempt = await seat(target, list, build, setProgress);
@@ -501,6 +520,18 @@ export function PlanPage({ id }: { id: string }) {
           </div>
         </aside>
       </div>
+
+      {plan && (
+        <Assistant
+          eventId={id}
+          working={working}
+          onChange={runQuietly}
+          onShow={(tid, gid) => {
+            setSelected(tid);
+            setFound(gid ?? null);
+          }}
+        />
+      )}
 
       {dialog === "add" && (
         <AddGuestsDialog

@@ -55,6 +55,8 @@ export interface SolveRequest {
   guests: Guest[];
   previousAssignments?: Record<string, string> | null;
   options?: SolveOptions;
+  /** Incremental only: seated guests a warm seat was just asked for. */
+  seekWarmth?: string[];
   /** Solve and return the plan, but save nothing. */
   dryRun?: boolean;
 }
@@ -127,4 +129,30 @@ export interface JobResult {
   warnings?: Problem[];
   progress?: Progress;
   cost?: RunCost;
+}
+
+export type AssistantAction =
+  | { type: "seat"; guestIds: string[]; tableId: string }
+  | { type: "unpin"; guestIds: string[] }
+  | { type: "keep_apart"; guestIds: string[]; otherIds: string[]; on: boolean }
+  | { type: "keep_family_together"; partyId: string; on: boolean }
+  | { type: "need"; guestIds: string[]; need: "warm" | "wheelchair"; on: boolean }
+  | { type: "attendance"; guestIds: string[]; coming: boolean }
+  | { type: "add_guests"; family: string; names: string[] };
+
+export interface AssistantQuestion {
+  message: string;
+  history: { role: "user" | "assistant"; text: string }[];
+  tables: Table[];
+  parties: Party[];
+  guests: { id: string; name: string; rsvp: Rsvp; partyId?: string; tableId?: string; needs?: string[]; apartFrom?: string[] }[];
+}
+
+/** Something to do, or something to say. Never both. */
+export interface AssistantAnswer {
+  reply: string;
+  actions: AssistantAction[];
+  show: { tableId: string; guestId?: string } | null;
+  /** "basic" when Bedrock couldn't be reached and the simple reader answered. */
+  engine: "bedrock" | "basic";
 }

@@ -7,6 +7,7 @@ export function needsOf(g: GuestChip, tableName: (id: string) => string = (id) =
   if (g.warmthPriority) needs.push({ text: "Warm seat", tone: "warm" });
   if (g.wheelchair) needs.push({ text: "Wheelchair", tone: "blue" });
   for (const name of g.apartFrom) needs.push({ text: `Apart from ${name}`, tone: "red" });
+  if (g.pinned) needs.push({ text: "Stays at this table", tone: "grey" });
   if (g.tentative) needs.push({ text: "No reply yet", tone: "grey" });
   if (g.isNew) needs.push({ text: "Just added", tone: "green" });
   if (g.moved) needs.push({ text: `Moved from ${tableName(g.movedFrom ?? "")}`, tone: "blue" });

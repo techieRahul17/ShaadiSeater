@@ -35,6 +35,8 @@ export interface GuestChip {
   moved: boolean;
   isNew: boolean;
   movedFrom?: string;
+  /** The planner asked for this table. */
+  pinned: boolean;
 }
 
 export interface TableView {
@@ -97,6 +99,7 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
         moved: moved.has(gid),
         isNew: fresh.has(gid),
         movedFrom: moved.get(gid),
+        pinned: !!g.locked,
       };
     }),
   }));
@@ -156,6 +159,11 @@ export function signatureChecks(request: SolveRequest, plan: Pick<Plan, "assignm
 /** Re-solve the same event around the plan people have already seen. */
 export function repairing(request: SolveRequest, plan: Plan): SolveRequest {
   return { ...request, mode: "incremental", baseVersion: plan.version, previousAssignments: plan.assignments };
+}
+
+/** Put everyone back where an earlier plan had them, as a new version. Nothing to search for, nobody to move. */
+export function backTo(request: SolveRequest, earlier: Plan, now: Plan): SolveRequest {
+  return { ...repairing(request, now), previousAssignments: earlier.assignments, options: { ...request.options, tries: 1, iterations: 0, maxChurn: 0 } };
 }
 
 /** Where everyone sat before this plan's late changes, for the guests still on the list. */
