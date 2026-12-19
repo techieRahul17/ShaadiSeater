@@ -33,6 +33,8 @@ export interface Guest {
   rsvp?: Rsvp;
   locked?: boolean;
   tableId?: string | null;
+  /** They answered for themselves, through their own link. */
+  replied?: boolean;
 }
 
 export interface SolveOptions {

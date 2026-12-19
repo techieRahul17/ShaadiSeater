@@ -3,7 +3,7 @@
 #   . .\scripts\aws-env.ps1
 #   .\scripts\smoke-test.ps1
 #
-# Checks: 400-guest solve, late-RSVP re-solve, impossible request, dry run, bad request, latest-plan read.
+# Checks: 400-guest solve, late-RSVP re-solve, impossible request, dry run, guest replies, bad request, latest-plan read.
 # It uses a fresh eventId each run, so it never clashes with the demo's saved plans.
 
 param([string]$ApiUrl = "")
@@ -83,13 +83,20 @@ Check ($fresh.status -eq "SOLVED") "a dry run returns a plan"
 $moved = @($first.plan.assignments.PSObject.Properties | Where-Object { $fresh.plan.assignments.($_.Name) -ne $_.Value }).Count
 Check ($moved -gt $second.plan.stats.churn) "from scratch $moved guests would move, the repair moved $($second.plan.stats.churn)"
 
-Write-Host "`n6. Bad request and latest plan"
+Write-Host "`n6. A guest replies that they can't come"
+$who = $second.plan.newlySeated[0]
+$job = Invoke-RestMethod -Method Post -Uri "$ApiUrl/events/$eventId/rsvp" -ContentType "application/json" -Body "{`"replies`":{`"$who`":`"no`"}}"
+do { Start-Sleep -Milliseconds 700; $after = Invoke-RestMethod "$ApiUrl/plan/$($job.jobId)" } while ($after.status -eq "RUNNING")
+Check ($after.status -eq "SOLVED" -and $after.version -eq 3) "saved as version 3"
+Check ($after.plan.stats.churn -eq 0 -and @($after.plan.removed).Count -eq 1) "one seat freed, nobody else moved"
+
+Write-Host "`n7. Bad request and latest plan"
 try {
     Invoke-RestMethod -Method Post -Uri "$ApiUrl/solve" -ContentType "application/json" -Body '{"tables":[]}' | Out-Null
     Check $false "missing eventId returns 400"
 } catch { Check ($_.Exception.Response.StatusCode.value__ -eq 400) "missing eventId returns 400" }
 $latest = Invoke-RestMethod "$ApiUrl/events/$eventId/plan"
-Check ($latest.version -eq 2) "GET /events/{eventId}/plan returns version 2 (the dry run saved nothing)"
+Check ($latest.version -eq 3) "GET /events/{eventId}/plan returns version 3 (the dry run saved nothing)"
 
 Write-Host ""
 if ($failures -eq 0) { Write-Host "ALL CHECKS PASSED" -ForegroundColor Green }

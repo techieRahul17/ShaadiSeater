@@ -343,3 +343,25 @@ def test_get_latest_plan(aws):
     res = latest_handler({"pathParameters": {"eventId": "e"}})
     body = json.loads(res["body"])
     assert res["statusCode"] == 200 and body["version"] == 1 and body["plan"]["assignments"] == {"A": "T1"}
+
+
+def test_rsvp_starts_a_repair_of_the_latest_plan(state_machine, wedding):
+    from handlers import api
+
+    def reply(body, event_id="demo-wedding"):
+        return api.rsvp_handler({"pathParameters": {"eventId": event_id}, "body": json.dumps(body)})
+
+    assert reply({"replies": {"G0001": "no"}})["statusCode"] == 404
+    run(load_definition(), wedding, _lambdas())
+    assert reply({"replies": {"G0001": "perhaps"}})["statusCode"] == 400
+    assert reply(["no"])["statusCode"] == 400
+
+    res = reply({"replies": {"G0001": "no"}})
+    assert res["statusCode"] == 202
+    job = json.loads(res["body"])["jobId"]
+    sent = json.loads(api._sfn().describe_execution(executionArn=api._execution_arn(job))["input"])
+    out = run(load_definition(), sent, _lambdas())
+    assert out["status"] == "SOLVED" and out["version"] == 2 and out["plan"]["moved"] == []
+
+    same = reply({"replies": {"G0001": "no"}})
+    assert same["statusCode"] == 200 and json.loads(same["body"]) == {"status": "UNCHANGED"}

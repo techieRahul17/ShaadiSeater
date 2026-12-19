@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FloorView } from "../components/FloorView";
 import { Flash, Icon, Mark } from "../components/ui";
 import { formatDate, getEvent, nameFromId, placeOf } from "../lib/events";
-import { type GuestChip, type TableView, shortName, tableViews } from "../lib/plan";
+import { type GuestChip, type TableView, guestName, shortName, tableViews } from "../lib/plan";
+import { type Invited, RsvpCard } from "../components/RsvpCard";
+import { replyOf } from "../lib/replies";
 import { go, links } from "../lib/route";
 import { guestMessage, politeName, whatsappUrl } from "../lib/share";
-import { type LoadedPlan, errorText, loadedPlan, restorePlan } from "../lib/plans";
+import { type LoadedPlan, errorText, loadedPlan, refreshPlan, restorePlan } from "../lib/plans";
 
 const MAX_RESULTS = 8;
 const ZONES: Record<string, string> = { door: "By the door", fireplace: "By the fireplace", stage: "Near the stage" };
@@ -32,7 +34,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
   const [current, setCurrent] = useState<LoadedPlan | null | undefined>(() => loadedPlan(id));
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [picked, setFound] = useState<Found | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   function load() {
@@ -51,12 +53,21 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
   const views = useMemo(() => (current ? tableViews(current.request, current.plan) : []), [current]);
   const seats = useMemo(() => views.flatMap((table) => table.guests.map((guest): Found => ({ guest, table }))), [views]);
   const family = useMemo(() => (forFamily ? seats.filter((s) => s.guest.partyId === forFamily) : []), [seats, forFamily]);
-  const found = picked ?? (forGuest ? seats.find((s) => s.guest.id === forGuest) : family.length === 1 ? family[0] : undefined);
-  const expired = (forGuest || forFamily) && !found && family.length === 0;
+  const one = picked ?? forGuest;
+  const found = one ? seats.find((s) => s.guest.id === one) : family.length === 1 ? family[0] : undefined;
+  /** Who this page can answer for, with or without a seat. */
+  const invited = useMemo((): Invited[] => {
+    if (!current) return [];
+    const parties = new Map((current.request.parties ?? []).map((p) => [p.id, p]));
+    return current.request.guests
+      .filter((g) => (forFamily ? g.partyId === forFamily : g.id === one))
+      .map((g) => ({ id: g.id, name: guestName(g, parties), reply: replyOf(g) }));
+  }, [current, forFamily, one]);
+  const expired = (forGuest || forFamily) && invited.length === 0;
 
   useEffect(() => {
-    if (found) heading.current?.focus();
-  }, [found]);
+    if (picked) heading.current?.focus();
+  }, [picked]);
 
   const needle = fold(query.trim());
   const matches = useMemo(
@@ -70,6 +81,12 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
   const event = getEvent(id);
   const name = event?.name ?? nameFromId(id);
   const when = event ? [event.date && formatDate(event.date), (event.venue || event.city) && placeOf(event)].filter(Boolean).join(" \u00b7 ") : "";
+
+  function searchAgain() {
+    setPicked(null);
+    setQuery("");
+    if (forGuest || forFamily) go(links.seat(id));
+  }
 
   let body;
   if (error) {
@@ -149,7 +166,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
             <Icon name="whatsapp" /> Share with family and friends
           </a>
           {family.length > 1 && (
-            <button type="button" className="btn" onClick={() => setFound(null)}>
+            <button type="button" className="btn" onClick={() => setPicked(null)}>
               See the whole family
             </button>
           )}
@@ -157,9 +174,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
             type="button"
             className="btn"
             onClick={() => {
-              setFound(null);
-              setQuery("");
-              if (forGuest || forFamily) go(links.seat(id));
+              searchAgain();
             }}
           >
             <Icon name="search" /> Not you? Search again
@@ -180,7 +195,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
           <ul className="guest__results">
             {family.map((s) => (
               <li key={s.guest.id}>
-                <button type="button" onClick={() => setFound(s)}>
+                <button type="button" onClick={() => setPicked(s.guest.id)}>
                   <b>{s.guest.name}</b>
                   <span className="guest__pill">{shortName(s.table.name)}</span>
                 </button>
@@ -195,6 +210,23 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
         </div>
       </>
     );
+  } else if (invited.length > 0) {
+    const waiting = invited.some((p) => !p.reply);
+    body = (
+      <>
+        <div className="guest__card">
+          <h2>{waiting ? "Reply to get your seat" : "We'll miss you"}</h2>
+          <p className="mut">
+            {waiting ? "Tell us above if you are coming, and your table appears here." : "No seat is held for you. If your plans change, change your reply above and we'll find you one."}
+          </p>
+        </div>
+        <div className="guest__acts">
+          <button type="button" className="btn" onClick={searchAgain}>
+            <Icon name="search" /> Find someone else
+          </button>
+        </div>
+      </>
+    );
   } else {
     body = (
       <form
@@ -202,7 +234,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (matches.length === 1) setFound(matches[0]);
+          if (matches.length === 1) setPicked(matches[0].guest.id);
         }}
       >
         {expired && <p className="guest__note">This link is for someone who no longer has a seat. Search for your name, or ask the hosts.</p>}
@@ -228,7 +260,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
           <ul className="guest__results" aria-label="Matching guests">
             {matches.slice(0, MAX_RESULTS).map((m) => (
               <li key={m.guest.id}>
-                <button type="button" onClick={() => setFound(m)}>
+                <button type="button" onClick={() => setPicked(m.guest.id)}>
                   <span>
                     <b>{m.guest.name}</b>
                     {m.guest.partyName && <span className="mut">{m.guest.partyName}</span>}
@@ -258,6 +290,17 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
           <h1>{name}</h1>
           {when && <p className="mut">{when}</p>}
         </div>
+        {invited.length > 0 && (
+          <RsvpCard
+            key={forFamily ?? one}
+            eventId={id}
+            people={invited}
+            onSaved={async () => {
+              await refreshPlan(id);
+              setCurrent(loadedPlan(id));
+            }}
+          />
+        )}
         {body}
       </main>
     </div>

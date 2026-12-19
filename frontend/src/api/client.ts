@@ -89,16 +89,39 @@ export async function getSavedPlan(eventId: string, opts: ClientOptions): Promis
   return body;
 }
 
+/** POST /events/{eventId}/rsvp -> job id, or null when these answers change nothing. */
+export async function sendReplies(eventId: string, replies: Record<string, "yes" | "no">, opts: ClientOptions): Promise<string | null> {
+  const f = opts.fetchImpl ?? fetch;
+  const res = await f(`${opts.baseUrl}/events/${encodeURIComponent(eventId)}/rsvp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ replies }),
+  });
+  const body = (await readJson(res)) as { jobId?: string; problems?: { message: string }[] } | null;
+  if (res.status === 200) return null;
+  if (res.status !== 202 || !body?.jobId) {
+    throw new ApiError(body?.problems?.[0]?.message ?? `The reply could not be sent (${res.status}).`, res.status, body);
+  }
+  return body.jobId;
+}
+
 /** Start a solve and poll until it finishes. ``onTick`` gets the elapsed ms and the job on every poll. */
 export async function solveAndWait(
   request: SolveRequest,
   opts: ClientOptions,
   onTick?: (elapsedMs: number, job: JobResult) => void,
 ): Promise<JobResult> {
+  return waitForJob(await startSolve(request, opts), opts, onTick);
+}
+
+export async function waitForJob(
+  jobId: string,
+  opts: ClientOptions,
+  onTick?: (elapsedMs: number, job: JobResult) => void,
+): Promise<JobResult> {
   const sleep = opts.sleep ?? realSleep;
   const interval = opts.pollIntervalMs ?? 700;
   const timeout = opts.timeoutMs ?? 60_000;
-  const jobId = await startSolve(request, opts);
   let elapsed = 0;
   for (;;) {
     const job = await getJob(jobId, opts);

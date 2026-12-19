@@ -3,6 +3,7 @@
     POST /solve                  -> 202 {"jobId", "status": "RUNNING"}   starts the workflow
     GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings", "progress"?, "cost"?}
     GET  /events/{eventId}/plan  -> 200 latest saved plan for the event (or 404)
+    POST /events/{eventId}/rsvp  -> 202 {"jobId", "status": "RUNNING"}   repairs the plan around guests' replies
 
 Contract: contract/*.schema.json
 """
@@ -16,8 +17,9 @@ import uuid
 from functools import lru_cache
 
 from common import pricing, progress
-from common.http import parse_json_body, problem, respond
+from common.http import MAX_BODY_BYTES, parse_json_body, problem, respond
 from common.plans_repo import DynamoPlanRepository, written_bytes
+from common.replies import ReplyError, repair_request
 
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -58,6 +60,17 @@ def _insights(client, arn: str, finished: bool, result: dict, request: str) -> d
         return {}
 
 
+def _start(body: dict) -> dict:
+    # Keep Hindi, Tamil, ... names as UTF-8: \uXXXX escapes would double their size and could
+    # push a request that passed the body-size check over the Step Functions input limit.
+    payload = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
+    if len(payload.encode("utf-8")) > MAX_BODY_BYTES:
+        return problem(413, "TOO_LARGE", "This guest list is too large to update from a reply")
+    job_id = uuid.uuid4().hex
+    _sfn().start_execution(stateMachineArn=os.environ["STATE_MACHINE_ARN"], name=job_id, input=payload)
+    return respond(202, {"jobId": job_id, "status": "RUNNING", "pollUrl": f"/plan/{job_id}"})
+
+
 def solve_handler(event: dict, context: object = None) -> dict:
     body, err = parse_json_body(event)
     if err:
@@ -66,15 +79,7 @@ def solve_handler(event: dict, context: object = None) -> dict:
         return problem(400, "INVALID_REQUEST", "Body must be a JSON object")
     if not isinstance(body.get("eventId"), str) or not body["eventId"].strip():
         return problem(400, "INVALID_REQUEST", "eventId is required")
-    job_id = uuid.uuid4().hex
-    _sfn().start_execution(
-        stateMachineArn=os.environ["STATE_MACHINE_ARN"],
-        name=job_id,
-        # Keep Hindi, Tamil, ... names as UTF-8: \uXXXX escapes would double their size and could
-        # push a request that passed the body-size check over the Step Functions input limit.
-        input=json.dumps(body, separators=(",", ":"), ensure_ascii=False),
-    )
-    return respond(202, {"jobId": job_id, "status": "RUNNING", "pollUrl": f"/plan/{job_id}"})
+    return _start(body)
 
 
 def plan_handler(event: dict, context: object = None) -> dict:
@@ -112,3 +117,19 @@ def latest_handler(event: dict, context: object = None) -> dict:
     if record is None:
         return problem(404, "NOT_FOUND", f"No saved plan for event {event_id}")
     return respond(200, record)
+
+
+def rsvp_handler(event: dict, context: object = None) -> dict:
+    """Guests' replies. If someone saves first, the job ends in CONFLICT and the page sends the replies again."""
+    event_id = (event.get("pathParameters") or {}).get("eventId", "")
+    body, err = parse_json_body(event)
+    if err:
+        return err
+    record = _repo().latest(event_id) if event_id else None
+    if record is None:
+        return problem(404, "NOT_FOUND", f"No saved plan for event {event_id}")
+    try:
+        request = repair_request(record, body.get("replies") if isinstance(body, dict) else None)
+    except ReplyError as exc:
+        return problem(400, "INVALID_REPLY", str(exc))
+    return _start(request) if request else respond(200, {"status": "UNCHANGED"})

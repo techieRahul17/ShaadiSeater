@@ -41,9 +41,10 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
 - **Shows the cloud at work.** While a plan is made, the page follows the Step Functions workflow live: each step, how long it took, and the parallel searches finishing one by one. A refused list shows the exact step that stopped it.
-- **Shows what it costs.** Every run reports an estimate of its AWS cost, service by service, worked out from its own Step Functions history and the published Mumbai prices.
+- **Asks who is coming.** Each family gets a WhatsApp message with its own link, taps Coming or Not coming, and the seating updates by itself. A cancellation frees the seat and moves nobody else. The planner's page picks up the reply within seconds.
 - **Lets guests find their own seat.** One QR code, on screen or on a printed poster. A guest scans it, types their name and sees their table, who sits with them and where it is in the hall. No app, and the code never changes after a late RSVP.
 - **Shares seats on WhatsApp.** Every family gets its own message and a link that opens straight on its seats. After a late change, the families with a new table come first and their message says so. The app never asks for phone numbers.
+- **Knows what it costs.** A separate admin page lists each run with an estimate of its AWS cost, service by service, worked out from its own Step Functions history and the published Mumbai prices. Planners and guests never see it.
 - **Prints the result.** An A3 seating chart, an A to Z list, a card for each table and a QR poster for the entrance, plus a spreadsheet for the caterers.
 - **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
 
@@ -110,14 +111,16 @@ npm run dev
 
 Open <http://localhost:5173>, then:
 
-1. Open the demo wedding and select **Seat everyone**. Watch the workflow steps complete one by one, then select **See the cost by service**.
+1. Open the demo wedding and select **Seat everyone**. Watch the workflow steps complete one by one.
 2. Select a table to see who sits there and what they need, or use **Find a guest** to look someone up.
 3. Select **Add a late family** and follow the arrows to see how few guests move.
 4. Select **Compare with starting again** to see how many would have moved without the repair.
 5. Select **Try an impossible list** to see why it is refused, and which step refused it.
-6. Select **WhatsApp** to see each family's message. The families that moved are first.
-7. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
-8. Select **Download** to preview the printed sheets.
+6. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and send the reply. The first window updates by itself.
+7. Select **WhatsApp**, then **Send seats**, to see each family's message. The families that moved are first.
+8. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
+9. Select **Download** to preview the printed sheets.
+10. Open <http://localhost:5173/#/admin> to see what each run would cost on AWS.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
@@ -180,6 +183,8 @@ The solver is plain Python with no third-party dependencies. It treats some rule
 
 **Late RSVPs** start from the saved plan and add a cost for each seated guest who changes table, capped by `maxChurn`. A late guest who needs warmth and would be left in the cold carries a larger penalty, so a grandmother who replies late still gets a warm seat at the price of a few moves.
 
+**Replies from guests** go through the same workflow. If nobody needs a new seat, the repair is not allowed to move anyone. If two families reply at the same moment, the conditional write lets one through and the other is sent again on top of it, so neither answer is lost.
+
 **Repeatable results.** The same request gives the same plan, because the random seeds are fixed and the search stops on an iteration count. A time budget acts as a safety net; if a slow machine reaches it, the plan is still valid but may differ between runs.
 
 The weights are in [`backend/src/seating/cost.py`](backend/src/seating/cost.py).
@@ -188,6 +193,8 @@ The weights are in [`backend/src/seating/cost.py`](backend/src/seating/cost.py).
 
 Step Functions is the largest part, because it charges for each state entered and the Lambda functions are short. The estimate in [`backend/src/common/pricing.py`](backend/src/common/pricing.py) uses on-demand prices for `ap-south-1` published on 10 December 2026. It ignores the free tier and leaves out logs, tracing, storage and site hosting. Nothing runs between plans, so an idle event only pays for its stored data.
 
+The figures are on the admin page at `#/admin`. It covers the runs started from that browser and holds no guest data. Nothing in the app links to it, but it has no login.
+
 ## API
 
 | Endpoint | Purpose |
@@ -195,6 +202,7 @@ Step Functions is the largest part, because it charges for each state entered an
 | `POST /solve` | Start a solve and return a job id |
 | `GET /plan/{jobId}` | Poll the job for its plan or its list of problems, how far the workflow has got, and what the run cost |
 | `GET /events/{eventId}/plan` | Fetch the latest saved plan for an event |
+| `POST /events/{eventId}/rsvp` | Record guests' replies and repair the latest plan around them |
 
 A minimal request:
 
@@ -229,12 +237,12 @@ npm test
 
 | Suite | Covers |
 |---|---|
-| Backend unit tests | Validation, feasibility, cost, search, verification and the edge cases of each |
+| Backend unit tests | Validation, feasibility, cost, search, verification, guest replies and the edge cases of each |
 | Backend integration tests | The 400-guest demo end to end, DynamoDB versioning against a mocked AWS, and the real Step Functions definition run locally against the real Lambda handlers |
-| Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, WhatsApp links and printing |
+| Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, guest replies, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 165 backend tests and 99 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 184 backend tests and 111 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 
@@ -306,6 +314,7 @@ Current limitations:
 - Plans are valid and good, but not proven optimal. The search is a heuristic, not an exact solver.
 - In rare, very tight rooms the solver may fail to find a plan that does exist. It reports this as `COULD_NOT_PLACE`.
 - There are no user accounts. Anyone with an event's link can read or update its plan. Event ids are random, but use made-up names until authentication is added.
+- WhatsApp opens with the message written and the planner presses send. Sending automatically and reading typed replies would need a WhatsApp Business account.
 - The list of events is kept in the browser that created them. A seated event opens on another device through its link.
 - Guest lists are limited to 2,000 guests and 250 KB per request.
 
@@ -313,7 +322,6 @@ Planned next:
 
 - Edit single guests and rules in the browser
 - Drag a guest to another table and let the solver repair around them
-- Self-service RSVP links for guests, from the same page the QR code opens
 
 ## Contributing
 

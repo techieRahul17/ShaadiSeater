@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 export type Route =
   | { page: "events" }
   | { page: "create" }
+  | { page: "admin" }
   | { page: "plan"; id: string }
   | { page: "edit"; id: string }
   | { page: "seat"; id: string; params: URLSearchParams }
@@ -15,6 +16,7 @@ export type SeatFor = { family: string } | { guest: string };
 export function parseRoute(hash: string): Route {
   const [path, query = ""] = hash.replace(/^#\/?/, "").split("?");
   const [root, rawId, action] = path.split("/");
+  if (root === "admin") return { page: "admin" };
   if (root !== "events" || !rawId) return { page: "events" };
   if (rawId === "new") return { page: "create" };
   let id = rawId;

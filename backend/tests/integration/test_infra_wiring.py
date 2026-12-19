@@ -77,7 +77,12 @@ def test_api_routes_match_the_contract(template):
     for fn in _functions(template).values():
         for ev in (fn["Properties"].get("Events") or {}).values():
             routes.add((ev["Properties"]["Method"].upper(), ev["Properties"]["Path"]))
-    assert routes == {("POST", "/solve"), ("GET", "/plan/{jobId}"), ("GET", "/events/{eventId}/plan")}
+    assert routes == {
+        ("POST", "/solve"),
+        ("GET", "/plan/{jobId}"),
+        ("GET", "/events/{eventId}/plan"),
+        ("POST", "/events/{eventId}/rsvp"),
+    }
 
 
 def test_refine_lambda_outlives_the_largest_time_budget(template, schemas):
@@ -119,4 +124,4 @@ def test_cost_estimate_uses_the_real_memory_sizes(template):
     size = {n: r["Properties"].get("MemorySize", default) for n, r in template["Resources"].items() if r["Type"] == "AWS::Serverless::Function"}
     assert size["RefineFunction"] == pricing.REFINE_MEMORY_MB
     assert {size[f"{n}Function"] for n in ("Validate", "Feasibility", "Seed", "Finalize")} == {pricing.DEFAULT_MEMORY_MB}
-    assert {size[f"Api{n}Function"] for n in ("Solve", "Plan", "Latest")} == {pricing.API_MEMORY_MB}
+    assert {size[f"Api{n}Function"] for n in ("Solve", "Plan", "Latest", "Rsvp")} == {pricing.API_MEMORY_MB}

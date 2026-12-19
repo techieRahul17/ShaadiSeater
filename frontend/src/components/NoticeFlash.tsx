@@ -1,5 +1,6 @@
 import { readableMessage } from "../lib/plan";
 import type { Attempt } from "../lib/plans";
+import type { NewReplies } from "../lib/replies";
 import { Alert, Flash } from "./ui";
 
 export const people = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "guest" : "guests"}`;
@@ -17,6 +18,9 @@ export type Notice =
   | { kind: "solved"; incremental: boolean; seated: number; added: number; moved: number; seconds: number; version: number }
   /** ``trial``: the impossible list, which isn't this event's own guest list. */
   | { kind: "refused"; attempt: Attempt; trial: boolean }
+  | { kind: "replies"; news: NewReplies }
+  /** Another planner saved. */
+  | { kind: "newer"; version: number }
   | { kind: "conflict" }
   | { kind: "error"; text: string };
 
@@ -40,6 +44,26 @@ export function NoticeFlash({ notice, hasPlan, editHref, onReload, onDismiss }: 
     ) : (
       <Flash tone="ok" title="Everyone has a seat." onDismiss={onDismiss}>
         {people(seated)} seated in {seconds} seconds and saved as version {version}.
+      </Flash>
+    );
+  }
+  if (notice.kind === "replies") {
+    const { said, moved, version } = notice.news;
+    const coming = said.filter((s) => s.coming).length;
+    const away = said.length - coming;
+    const title =
+      said.length === 1 ? `${said[0].name} ${said[0].coming ? "is coming." : "can't come."}` : `${people(said.length)} replied: ${coming} coming, ${away} not coming.`;
+    return (
+      <Flash tone="ok" title={title} onDismiss={onDismiss}>
+        {away > 0 && `${away} ${away === 1 ? "seat" : "seats"} freed. `}
+        {moved ? `${people(moved)} changed table to make room.` : "Nobody else moved."} Saved as version {version}.
+      </Flash>
+    );
+  }
+  if (notice.kind === "newer") {
+    return (
+      <Flash tone="info" title="This plan was updated." onDismiss={onDismiss}>
+        Someone saved version {notice.version}. You are looking at it now.
       </Flash>
     );
   }

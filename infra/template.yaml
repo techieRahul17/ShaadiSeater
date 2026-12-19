@@ -189,6 +189,26 @@ Resources:
             Path: /events/{eventId}/plan
             Method: get
 
+  ApiRsvpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.api.rsvp_handler
+      Description: POST /events/{eventId}/rsvp - repair the latest plan around guests' replies
+      MemorySize: 256
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref SolveStateMachine
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref PlansTable }
+        - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt SolveStateMachine.Name }
+      Events:
+        Rsvp:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SeatingApi
+            Path: /events/{eventId}/rsvp
+            Method: post
+
 Outputs:
   ApiUrl:
     Description: Base URL for the frontend (VITE_API_URL)

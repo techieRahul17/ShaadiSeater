@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Guest, Party, RunCost, SolveOptions, SolveRequest } from "../api/types";
+import type { Guest, Party, SolveOptions, SolveRequest } from "../api/types";
 import type { HallPlan } from "./hall";
 import impossibleSeed from "../../../data/seed/impossible.json";
 import lateFamilySeed from "../../../data/seed/late_family.json";
@@ -60,7 +60,7 @@ export interface StoredEvent extends EventInfo {
   hall?: HallPlan;
   rules?: Rules;
   /** The last plan saved by the API. */
-  saved?: { version: number; seated: number; at: number; seconds?: number; cost?: RunCost; local?: boolean };
+  saved?: { version: number; seated: number; at: number; seconds?: number };
   /** Why the last attempt failed, when there is no plan to show. */
   blocked?: string;
 }

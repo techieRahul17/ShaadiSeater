@@ -52,6 +52,8 @@ class Guest:
     locked: bool = False
     table_id: str | None = None
     placeholder: bool = False  # a "+1" with no name: a held seat
+    replied: bool = False  # answered for themselves, through their own link
+    apart_absent: frozenset[str] = frozenset()  # keep-apart rules on hold while one of the two isn't coming
 
     @property
     def attending(self) -> bool:
@@ -85,7 +87,7 @@ class Event:
     tables: tuple[Table, ...]
     parties: tuple[Party, ...]
     guests: tuple[Guest, ...]  # attending guests only, keep-apart already mutual
-    declined: tuple[str, ...] = ()  # ids of guests who said no
+    declined: tuple[Guest, ...] = ()  # guests who said no, kept in case they change their mind
     previous: dict[str, str] | None = None  # guest id -> table id of the plan being repaired
     options: Options = field(default_factory=Options)
     dry_run: bool = False  # solve and report, but never save

@@ -59,7 +59,8 @@
         "keepApart": { "type": "array", "items": { "type": "string" }, "default": [] },
         "rsvp": { "enum": ["yes", "pending", "no"], "default": "pending" },
         "locked": { "type": "boolean", "default": false },
-        "tableId": { "type": ["string", "null"] }
+        "tableId": { "type": ["string", "null"] },
+        "replied": { "type": "boolean", "default": false, "description": "The guest answered for themselves, through their own link." }
       }
     },
     "options": {

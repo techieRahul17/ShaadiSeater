@@ -3,7 +3,7 @@
     python scripts/dev_server.py            # http://localhost:8787
 
 Implements the exact contract of the deployed API (schemas in contract/):
-    POST /solve, GET /plan/{jobId}, GET /events/{eventId}/plan
+    POST /solve, GET /plan/{jobId}, GET /events/{eventId}/plan, POST /events/{eventId}/rsvp
 Solves run in a background thread so the frontend's polling loop is exercised
 for real. Plans are kept in memory and lost on restart.
 """
@@ -26,6 +26,7 @@ from common.http import MAX_BODY_BYTES, cors_headers  # noqa: E402
 from common.plans_repo import InMemoryPlanRepository, written_bytes  # noqa: E402
 from common.pricing import from_progress  # noqa: E402
 from common.progress import LocalProgress  # noqa: E402
+from common.replies import ReplyError, repair_request  # noqa: E402
 from seating import run_pipeline  # noqa: E402
 
 REPO = InMemoryPlanRepository()
@@ -66,7 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, {})
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path.rstrip("/") != "/solve":
+        reply_to = re.fullmatch(r"/events/([^/]+)/rsvp", self.path)
+        if self.path.rstrip("/") != "/solve" and not reply_to:
             return self._error(404, "NOT_FOUND", self.path)
         length = int(self.headers.get("Content-Length", 0))
         if length > MAX_BODY_BYTES:
@@ -75,6 +77,16 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"null")
         except json.JSONDecodeError as exc:
             return self._error(400, "INVALID_JSON", exc.msg)
+        if reply_to:
+            record = REPO.latest(unquote(reply_to.group(1)))
+            if not record:
+                return self._error(404, "NOT_FOUND", "No saved plan")
+            try:
+                body = repair_request(record, body.get("replies") if isinstance(body, dict) else None)
+            except ReplyError as exc:
+                return self._error(400, "INVALID_REPLY", str(exc))
+            if not body:
+                return self._send(200, {"status": "UNCHANGED"})
         if not isinstance(body, dict) or not body.get("eventId"):
             return self._error(400, "INVALID_REQUEST", "eventId is required")
         job_id = uuid.uuid4().hex

@@ -1,5 +1,4 @@
-import type { Progress, RunCost, StepId, StepState } from "../api/types";
-import { dollars } from "../lib/cost";
+import type { Progress, StepId, StepState } from "../api/types";
 
 const STEPS: Record<StepId, { title: string; state: string }> = {
   validate: { title: "Check the list", state: "ValidateInput" },
@@ -22,15 +21,8 @@ const MARK: Partial<Record<StepState, string>> = { done: "\u2713", stopped: "!",
 
 const time = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-interface Props {
-  progress: Progress;
-  running: boolean;
-  cost?: RunCost | null;
-  onCost?: () => void;
-}
-
 /** The solve workflow, step by step, as Step Functions (or the local server) reports it. */
-export function WorkflowProgress({ progress, running, cost, onCost }: Props) {
+export function WorkflowProgress({ progress, running }: { progress: Progress; running: boolean }) {
   const { steps, searches, source } = progress;
   const total = steps.reduce((n, s) => n + (s.ms ?? 0), 0);
   const aws = source === "step-functions";
@@ -86,18 +78,6 @@ export function WorkflowProgress({ progress, running, cost, onCost }: Props) {
           );
         })}
       </ol>
-      {!running && cost && (
-        <p className="wf__cost">
-          <span>
-            {aws ? "This run cost" : "On AWS this run would cost"} about <b>{dollars(cost.usd)}</b>
-          </span>
-          {onCost && (
-            <button type="button" className="link" onClick={onCost}>
-              See the cost by service
-            </button>
-          )}
-        </p>
-      )}
     </section>
   );
 }

@@ -204,7 +204,7 @@ describe("seating plan", () => {
     expect(screen.queryByRole("region", { name: "Solve workflow" })).not.toBeInTheDocument();
   });
 
-  it("shows what a run costs on AWS, and still knows after a reload", async () => {
+  it("keeps what a run costs off the planner's page, and shows it on the admin page", async () => {
     const cost: RunCost = {
       usd: 0.00055,
       region: "ap-south-1",
@@ -215,18 +215,43 @@ describe("seating plan", () => {
     };
     const progress: Progress = { source: "step-functions", steps: [{ id: "validate", state: "done", ms: 90 }], searches: { total: 4, done: 4 } };
     solve.mockResolvedValueOnce({ ...solved(), cost, progress });
-    const page = await openDemo();
+    await openDemo();
     fireEvent.click(button("Seat everyone"));
-    expect(await screen.findByText(/This run cost about/)).toHaveTextContent("This run cost about $0.00055");
-    fireEvent.click(button("See the cost by service"));
+    await screen.findByText("Everyone has a seat.");
+    expect(document.body).not.toHaveTextContent("$");
+    expect(screen.queryByRole("link", { name: /cost|admin/i })).not.toBeInTheDocument();
+
+    await visit("#/admin");
+    expect(screen.getByRole("heading", { name: "AWS costs", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText("Seat everyone, seated")).toBeInTheDocument();
+    fireEvent.click(button("$0.00055"));
     const dialog = screen.getByRole("dialog", { name: "What this run costs on AWS" });
     expect(within(dialog).getByText("$0.55")).toBeInTheDocument();
     expect(within(dialog).getAllByRole("row")[1]).toHaveTextContent("Step Functions12 workflow steps$0.0004073%");
-    page.unmount();
+  });
 
-    saved.mockResolvedValue({ version: 1, plan: plan() });
-    reload();
-    expect(await screen.findByRole("button", { name: "About $0.00055 on AWS" })).toBeInTheDocument();
+  it("brings in a guest's reply while the plan is open", async () => {
+    solve.mockResolvedValueOnce(solved({ assignments: { G0001: "T33", G0002: "T33" } }));
+    await openDemo();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+    const { tables, parties, guests } = solve.mock.calls[0][0];
+    const replied = guests.map((g) => (g.id === "G0001" ? { ...g, rsvp: "no" as const, replied: true } : g));
+    saved.mockResolvedValue({ version: 2, plan: plan({ version: 2, mode: "incremental", assignments: { G0002: "T33" } }), request: { eventId: "x", tables, parties, guests: replied } });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await screen.findByText("Dadaji Ramprasad Sharma can't come.")).toBeInTheDocument();
+    expect(screen.getByText(/1 seat freed. Nobody else moved. Saved as version 2/)).toBeInTheDocument();
+    expect(screen.getByText("388 of 387 attending")).toBeInTheDocument();
+
+    // Seating everyone again must not forget the answer.
+    solve.mockResolvedValueOnce(solved({ version: 3 }));
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+    const sent = solve.mock.calls[1][0];
+    expect(sent.baseVersion).toBe(2);
+    expect(sent.guests.find((g) => g.id === "G0001")).toMatchObject({ rsvp: "no", replied: true });
   });
 
   it("shows which workflow step refused an impossible list", async () => {
@@ -476,6 +501,50 @@ describe("guest QR code", () => {
     expect(screen.getByLabelText(/Find your seat/)).toBeInTheDocument();
   });
 
+  it("lets a family say who is coming, and shows the updated seats", async () => {
+    const families: SolveRequest = {
+      ...hall,
+      parties: [{ id: "P1", name: "Rao family" }],
+      guests: hall.guests.map((g) => (g.id === "C" ? g : { ...g, partyId: "P1", rsvp: "pending" as const })),
+    };
+    saved.mockResolvedValue({ ...seated(), request: families });
+    const send = vi.spyOn(client, "sendReplies").mockResolvedValue("job");
+    vi.spyOn(client, "waitForJob").mockResolvedValue({ status: "SOLVED" });
+    render(<App />);
+    await visit(`#/events/${id}/seat?family=P1`);
+    expect(await screen.findByRole("heading", { name: "Who is coming?" })).toBeInTheDocument();
+    expect(button("Send reply")).toBeDisabled();
+    fireEvent.click(button("All of us are coming"));
+    fireEvent.click(within(screen.getByRole("group", { name: "Ravi Rao" })).getByRole("radio", { name: "Not coming" }));
+
+    const answered = families.guests.map((g) => (g.id === "A" ? { ...g, rsvp: "yes" as const, replied: true } : g.id === "B" ? { ...g, rsvp: "no" as const, replied: true } : g));
+    saved.mockResolvedValue({ version: 4, plan: plan({ version: 4, assignments: { A: "T1", C: "T2" } }), request: { ...families, guests: answered } });
+    fireEvent.click(button("Send reply"));
+    expect(await screen.findByText("Thank you, the hosts have your reply.")).toBeInTheDocument();
+    expect(send).toHaveBeenCalledWith(id, { A: "yes", B: "no" }, expect.anything());
+    expect(screen.getByText("1 coming, 1 not coming.")).toBeInTheDocument();
+    expect(screen.getByText("Welcome, Asha")).toBeInTheDocument();
+
+    fireEvent.click(button("Change"));
+    expect(within(screen.getByRole("group", { name: "Ravi Rao" })).getByRole("radio", { name: "Not coming" })).toBeChecked();
+    fireEvent.click(button("Keep my reply"));
+    expect(screen.queryByRole("heading", { name: "Who is coming?" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the form open with the reason when a reply can't be saved", async () => {
+    saved.mockResolvedValue({ ...seated(), request: { ...hall, guests: [{ id: "A", name: "Asha Rao", rsvp: "no", replied: true }] }, plan: plan({ assignments: {}, version: 3 }) });
+    vi.spyOn(client, "sendReplies").mockResolvedValue("job");
+    vi.spyOn(client, "waitForJob").mockResolvedValue({ status: "INFEASIBLE" });
+    render(<App />);
+    await visit(`#/events/${id}/seat?guest=A`);
+    expect(await screen.findByRole("heading", { name: "We'll miss you" })).toBeInTheDocument();
+    fireEvent.click(button("Change"));
+    fireEvent.click(screen.getByRole("radio", { name: "Coming" }));
+    fireEvent.click(button("Send reply"));
+    expect(await screen.findByText(/no free seats left/)).toBeInTheDocument();
+    expect(button("Send reply")).toBeEnabled();
+  });
+
   it("sends each family its own link on WhatsApp and keeps count", async () => {
     solve.mockResolvedValueOnce(solved());
     await openDemo();
@@ -483,7 +552,11 @@ describe("guest QR code", () => {
     fireEvent.click(button("Seat everyone"));
     await screen.findByText("Everyone has a seat.");
     fireEvent.click(button("WhatsApp"));
-    const dialog = screen.getByRole("dialog", { name: "Share on WhatsApp" });
+    const dialog = screen.getByRole("dialog", { name: "WhatsApp" });
+    // The demo still has guests to hear from, so it starts with the question.
+    const ask = within(dialog).getAllByRole("link", { name: /^Ask .* on WhatsApp$/ })[0];
+    expect(new URL(ask.getAttribute("href")!).searchParams.get("text")).toContain("are you coming to *Demo wedding*");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send seats" }));
     const send = within(dialog).getByRole("link", { name: "Send to Sharma family on WhatsApp" });
     const text = new URL(send.getAttribute("href")!).searchParams.get("text")!;
     expect(text).toContain(`#/events/${allEvents()[0].id}/seat?family=P001`);

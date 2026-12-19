@@ -1,14 +1,13 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { Progress, RunCost, SolveRequest } from "../api/types";
+import type { Progress, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
-import { CostDialog } from "../components/CostDialog";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
 import { HowItWorks } from "../components/HowItWorks";
 import { RepairComparison } from "../components/RepairComparison";
 import { QrDialog } from "../components/QrDialog";
-import { ShareDialog } from "../components/ShareDialog";
+import { ShareDialog, type ShareMode } from "../components/ShareDialog";
 import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
 import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/StyleDialog";
 import { TableDetail } from "../components/TableDetail";
@@ -27,8 +26,8 @@ import {
   warmthColor,
   withGuests,
 } from "../lib/plan";
-import { dollars } from "../lib/cost";
-import { errorText, forgetPlan, latestVersion, loadedPlan, restorePlan, seat } from "../lib/plans";
+import { errorText, forgetPlan, loadedPlan, refreshPlan, restorePlan, seat } from "../lib/plans";
+import { newReplies } from "../lib/replies";
 import { go, links } from "../lib/route";
 
 /** Events the wizard has just created, to be seated as soon as their page opens. */
@@ -54,9 +53,8 @@ export function PlanPage({ id }: { id: string }) {
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | "share" | null>(null);
-  const [runCost, setRunCost] = useState<RunCost | null>(null);
-  const [shownCost, setShownCost] = useState<{ cost: RunCost; local: boolean } | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | null>(null);
+  const [sharing, setSharing] = useState<ShareMode | null>(null);
 
   const current = loadedPlan(id);
   const plan = current?.plan ?? null;
@@ -98,6 +96,28 @@ export function PlanPage({ id }: { id: string }) {
     else if (loading) void restore();
   });
 
+  // Guests answer on their own phones, so look for a newer version while this page is open.
+  const hasPlan = !!plan;
+  useEffect(() => {
+    if (!hasPlan || busy || loading) return;
+    let stopped = false;
+    const look = async () => {
+      if (document.hidden) return;
+      const news = await refreshPlan(id).catch(() => null); // Offline for a moment: try again next time.
+      if (!news || stopped) return;
+      const replies = newReplies(news.before, news.after);
+      setProgress(null);
+      setNotice(replies ? { kind: "replies", news: replies } : { kind: "newer", version: news.after.plan.version });
+    };
+    const timer = setInterval(look, 8000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [id, hasPlan, busy, loading]);
+
   // On narrow screens the guest list sits under the floor plan, out of sight of the table just tapped.
   useEffect(() => {
     if (selected && window.matchMedia?.("(max-width: 1100px)").matches) {
@@ -109,14 +129,13 @@ export function PlanPage({ id }: { id: string }) {
     target: StoredEvent,
     label: string,
     list: SolveRequest,
-    build: (clean: SolveRequest) => SolveRequest | Promise<SolveRequest>,
+    build: "latest" | ((clean: SolveRequest) => SolveRequest),
     trial = false,
   ) {
     setBusy(label);
     setElapsed(0);
     setNotice(null);
     setProgress(null);
-    setRunCost(null);
     setSelected(null);
     setFound(null);
     setFocus(null);
@@ -124,7 +143,6 @@ export function PlanPage({ id }: { id: string }) {
     try {
       const attempt = await seat(target, list, build, setProgress);
       const { status, plan: next, problems } = attempt.result;
-      setRunCost(attempt.result.cost ?? null);
       if (status === "SOLVED" && next) {
         setNotice({
           kind: "solved",
@@ -150,13 +168,10 @@ export function PlanPage({ id }: { id: string }) {
     }
   }
 
-  // Build on the latest saved version, so a plan saved in another tab doesn't cause a conflict.
-  const onLatest = async (clean: SolveRequest) => ({ ...clean, baseVersion: await latestVersion(id) });
-
   function seatEveryone(target: StoredEvent) {
     const list = requestOf(target);
     const n = withRules(list, id, target.rules).guests.filter((g) => g.rsvp !== "no").length;
-    return run(target, `Seating ${people(n)}.`, list, onLatest);
+    return run(target, `Seating ${people(n)}.`, list, "latest");
   }
 
   if (!event || !request) {
@@ -195,7 +210,7 @@ export function PlanPage({ id }: { id: string }) {
 
   function addGuests(target: StoredEvent, added: Pick<SolveRequest, "guests" | "parties">, label: string) {
     setDialog(null);
-    return run(target, label, withGuests(list, added), plan ? (clean) => repairing(clean, plan) : onLatest);
+    return run(target, label, withGuests(list, added), plan ? (clean) => repairing(clean, plan) : "latest");
   }
 
   const tryImpossible = () =>
@@ -252,14 +267,7 @@ export function PlanPage({ id }: { id: string }) {
           onDismiss={() => setNotice(null)}
         />
       )}
-      {progress && (busy || notice) && (
-        <WorkflowProgress
-          progress={progress}
-          running={!!busy}
-          cost={runCost}
-          onCost={() => runCost && setShownCost({ cost: runCost, local: progress.source === "local" })}
-        />
-      )}
+      {progress && (busy || notice) && <WorkflowProgress progress={progress} running={!!busy} />}
 
       <PageHeader
         title={event.name}
@@ -281,7 +289,7 @@ export function PlanPage({ id }: { id: string }) {
             <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("qr")}>
               <Icon name="qr" /> Guest QR code
             </button>
-            <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("share")}>
+            <button type="button" className="btn" disabled={working || !plan} onClick={() => setSharing(pending ? "ask" : "seats")}>
               <Icon name="whatsapp" /> WhatsApp
             </button>
             <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("download")}>
@@ -305,14 +313,11 @@ export function PlanPage({ id }: { id: string }) {
             [
               "Solve time",
               plan ? (
-                <>
-                  {`${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} searches in parallel`}
-                  {current?.cost && (
-                    <button type="button" className="link" onClick={() => setShownCost({ cost: current.cost!, local: !!current.local })}>
-                      About {dollars(current.cost.usd)} on AWS
-                    </button>
-                  )}
-                </>
+                plan.stats.iterations !== 0 ? (
+                  `${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} ${plan.stats.tries === 1 ? "search" : "searches in parallel"}`
+                ) : (
+                  "No search needed"
+                )
               ) : (
                 <span className="mut">Not seated yet</span>
               ),
@@ -330,6 +335,11 @@ export function PlanPage({ id }: { id: string }) {
                     {pending} {pending === 1 ? "seat" : "seats"} held
                   </Status>
                   {focusButton("pending")}
+                  {plan && (
+                    <button type="button" className="link" onClick={() => setSharing("ask")}>
+                      Ask on WhatsApp
+                    </button>
+                  )}
                 </>
               ) : (
                 <span className="mut">Nobody</span>
@@ -503,8 +513,7 @@ export function PlanPage({ id }: { id: string }) {
       {dialog === "download" && plan && <DownloadDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
-      {shownCost && <CostDialog {...shownCost} onClose={() => setShownCost(null)} />}
-      {dialog === "share" && plan && <ShareDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
+      {sharing && plan && <ShareDialog event={event} list={list} views={views} mode={sharing} onClose={() => setSharing(null)} />}
       {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}
     </Shell>
   );

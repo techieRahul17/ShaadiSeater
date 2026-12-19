@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, getJob, getSavedPlan, solveAndWait, startSolve } from "./client";
+import { ApiError, getJob, getSavedPlan, sendReplies, solveAndWait, startSolve } from "./client";
 import type { SolveRequest } from "./types";
 
 const req: SolveRequest = { eventId: "e", tables: [], guests: [] };
@@ -26,6 +26,20 @@ describe("api client", () => {
   it("throws ApiError for a missing job", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(respond(404, { status: "ERROR" }));
     await expect(getJob("nope", { baseUrl: "http://api", fetchImpl })).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("sends replies, and knows when they change nothing", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(respond(202, { jobId: "j9" }))
+      .mockResolvedValueOnce(respond(200, { status: "UNCHANGED" }))
+      .mockResolvedValueOnce(respond(400, { problems: [{ message: "not on the guest list" }] }));
+    const opts = { baseUrl: "http://api", fetchImpl };
+    await expect(sendReplies("a/b", { G1: "no" }, opts)).resolves.toBe("j9");
+    expect(fetchImpl.mock.calls[0][0]).toBe("http://api/events/a%2Fb/rsvp");
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ replies: { G1: "no" } });
+    await expect(sendReplies("e", { G1: "no" }, opts)).resolves.toBeNull();
+    await expect(sendReplies("e", { X: "no" }, opts)).rejects.toThrow("not on the guest list");
   });
 
   it("polls until the job finishes", async () => {

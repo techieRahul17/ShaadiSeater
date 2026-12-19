@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from .models import (
@@ -253,6 +254,7 @@ def _parse_guests(
                 locked=locked,
                 table_id=table_id,
                 placeholder=placeholder,
+                replied=bool(g.get("replied", False)),
             )
         )
 
@@ -268,6 +270,7 @@ def _make_keep_apart_mutual(guests: list[Guest], problems: list[Problem]) -> lis
     all_ids = {g.id for g in guests}
     attending = {g.id for g in guests if g.attending}
     mutual: dict[str, set[str]] = {g.id: set() for g in guests}
+    on_hold: dict[str, set[str]] = {g.id: set() for g in guests}
     for g in guests:
         for other in sorted(g.keep_apart):
             if other == g.id:
@@ -277,8 +280,10 @@ def _make_keep_apart_mutual(guests: list[Guest], problems: list[Problem]) -> lis
             elif g.attending and other in attending:
                 mutual[g.id].add(other)
                 mutual[other].add(g.id)
+            else:
+                on_hold[g.id].add(other)
     return [
-        Guest(**{**g.__dict__, "keep_apart": frozenset(mutual[g.id])}) for g in guests  # type: ignore[arg-type]
+        replace(g, keep_apart=frozenset(mutual[g.id]), apart_absent=frozenset(on_hold[g.id])) for g in guests
     ]
 
 
@@ -327,7 +332,7 @@ def parse_request(raw: Any, previous_loader: PreviousLoader | None = None) -> tu
         return None, errors, warnings
 
     attending = [g for g in guests if g.attending]
-    declined = tuple(sorted(g.id for g in guests if not g.attending))
+    declined = tuple(g for g in guests if not g.attending)
 
     previous: dict[str, str] | None = None
     if mode == MODE_INCREMENTAL:
@@ -401,14 +406,14 @@ def event_to_request(event: Event) -> dict:
                 "elderly": g.elderly,
                 "wheelchair": g.wheelchair,
                 "warmthPriority": g.warmth_priority,
-                "keepApart": sorted(g.keep_apart),
+                "keepApart": sorted(g.keep_apart | g.apart_absent),
                 "rsvp": g.rsvp,
                 "locked": g.locked,
                 "tableId": g.table_id,
+                "replied": g.replied,
             }
-            for g in event.guests
-        ]
-        + [{"id": gid, "name": "", "rsvp": "no"} for gid in event.declined],
+            for g in (*event.guests, *event.declined)
+        ],
         "previousAssignments": dict(sorted(event.previous.items())) if event.previous else None,
         "options": {
             "tries": event.options.tries,

@@ -107,7 +107,7 @@ def test_keep_apart_with_declined_guest_is_dropped():
     event, errors, _ = parse_request(req([tbl("T1")], [gst("A", keepApart=["B"]), gst("B", rsvp="no")]))
     assert errors == []
     assert event.guests[0].keep_apart == frozenset()
-    assert event.declined == ("B",)
+    assert [g.id for g in event.declined] == ["B"]
 
 
 def test_missing_rsvp_is_tentative_and_flagged():
