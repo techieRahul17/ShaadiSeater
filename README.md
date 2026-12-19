@@ -1,15 +1,17 @@
-# Shaadi Seating Solver
+# Shaadi Seating
 
 [![CI](https://github.com/techieRahul17/ShaadiSeater/actions/workflows/ci.yml/badge.svg)](https://github.com/techieRahul17/ShaadiSeater/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Seats a 400-guest winter wedding in seconds, and absorbs a late RSVP without reshuffling the room.
 
+**Live app:** <https://shaadiseating.amplify.app>
+
 Built for **Winter Hacks** (WeMakeDevs and AWS Builder Center) on AWS Lambda, Step Functions, DynamoDB, API Gateway and Amplify.
 
 ![Floor plan after a late family of six is added: nine guests moved, every constraint still met](assets/late-rsvp.png)
 
-*The hall from above, after a late family of six is added. The floor colour is each table's warmth, from night blue at the door to marigold at the fireplace. New guests are green, and arrows trace the nine who moved.*
+*The hall from above, after a late family of six is added. Each table's colour is its warmth, from cool blue at the door to amber at the fireplace. New guests are green, and arrows trace the nine who moved.*
 
 ## Contents
 
@@ -35,6 +37,9 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Plans the whole room.** Seats every attending guest while respecting capacity, accessibility, families and keep-apart pairs.
 - **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
+- **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
+- **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
+- **Prints the result.** An A3 seating chart, an A to Z list and a card for each table, plus a spreadsheet for the caterers.
 - **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
 
 Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 attending), running locally on a laptop:
@@ -48,6 +53,27 @@ Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 att
 | Impossible request | Refused, with both reasons listed |
 
 ![An impossible request is refused: 16 guests over capacity, and a keep-together family containing a keep-apart pair](assets/impossible-request.png)
+
+### Create your own event
+
+![Describing the hall: table sizes, entrance, heating and step-free tables, with a live preview](assets/create-event.png)
+
+Select **Create event** and follow five steps: event details, hall and tables, guests, seating rules, review. The guest list is a CSV with one row per guest. Only `name` is required:
+
+| Column | Values |
+|---|---|
+| `name` | The guest's name. May be blank if `family` is filled in, to hold a seat |
+| `family` | Family or group name |
+| `keep_together` | `yes` or `no`. Families stay at one table unless this is `no` |
+| `elderly`, `wheelchair`, `warmth_priority` | `yes` or `no` |
+| `keep_apart` | Names of guests who must not share the table, separated by `;` |
+| `rsvp` | `yes`, `pending` or `no` |
+
+Start from the [template](data/templates/guest-list-template.csv). Use **Add guests** later to fit more people into the saved plan.
+
+### Print it
+
+![The printed A3 seating chart, with every name at its table](assets/printed-chart.png)
 
 ## Getting started
 
@@ -77,10 +103,11 @@ npm run dev
 
 Open <http://localhost:5173>, then:
 
-1. Select **Seat everyone** to seat the wedding.
-2. Select a table to see who sits there and why, or use **Find a guest** to look someone up.
-3. Select **Add a late family of six** and follow the arrows to see how few guests move.
+1. Open the demo wedding and select **Seat everyone**.
+2. Select a table to see who sits there and what they need, or use **Find a guest** to look someone up.
+3. Select **Add a late family** and follow the arrows to see how few guests move.
 4. Select **Try an impossible list** to see why it is refused.
+5. Select **Download** to preview the printed sheets.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
@@ -115,7 +142,7 @@ flowchart LR
 
 | Service | Why it is here |
 |---|---|
-| **Step Functions** | Runs the solve as visible, retryable steps. A Map state runs several searches in parallel and the best result wins. |
+| **Step Functions** | Runs the solve as visible, retryable steps. A Map state runs several searches in parallel and the best result wins. Guest lists and plans are compressed between steps to stay under its 256 KB limit, which a test enforces for 2,000 guests. |
 | **Lambda** | Runs each step on arm64 with Python 3.13. The refine function gets a full vCPU. |
 | **DynamoDB** | Stores every plan version. A conditional write rejects stale saves. |
 | **API Gateway** | Exposes a small, throttled REST API. A solve returns a job id at once and the client polls for the result. |
@@ -190,10 +217,10 @@ npm test
 |---|---|
 | Backend unit tests | Validation, feasibility, cost, search, verification and the edge cases of each |
 | Backend integration tests | The 400-guest demo end to end, DynamoDB versioning against a mocked AWS, and the real Step Functions definition run locally against the real Lambda handlers |
-| Frontend tests | API client, plan logic, the floor plan, guest search and the three demo flows |
+| Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 144 backend tests with 95% coverage, and 28 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 145 backend tests and 67 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 
@@ -252,6 +279,7 @@ backend/
   tests/              Unit and integration tests
 contract/             API reference and JSON Schemas
 data/seed/            Demo wedding, late family and impossible request
+data/templates/       Guest list template
 frontend/             React, TypeScript and Vite
 infra/                SAM template and Step Functions definition
 scripts/              AWS setup, smoke test and frontend packaging
@@ -263,14 +291,14 @@ Current limitations:
 
 - Plans are valid and good, but not proven optimal. The search is a heuristic, not an exact solver.
 - In rare, very tight rooms the solver may fail to find a plan that does exist. It reports this as `COULD_NOT_PLACE`.
-- There are no user accounts. Anyone with the API URL and an event id can read or update that event's plan, so use made-up names until authentication is added.
-- The interface runs the included demo wedding. Other guest lists go through the API.
+- There are no user accounts. Anyone with an event's link can read or update its plan. Event ids are random, but use made-up names until authentication is added.
+- The list of events is kept in the browser that created them. A seated event opens on another device through its link.
+- Guest lists are limited to 2,000 guests and 250 KB per request.
 
 Planned next:
 
-- Upload a guest list and edit constraints in the browser
+- Edit single guests and rules in the browser
 - Drag a guest to another table and let the solver repair around them
-- Printable place cards and a catering summary per table
 - Self-service RSVP links for guests
 
 ## Contributing
@@ -283,7 +311,8 @@ Claude Code (Anthropic) was used for scaffolding, the solver, the frontend, test
 
 ## Credits
 
-- [Rozha One](https://fonts.google.com/specimen/Rozha+One) and [Hind](https://github.com/itfoundry/hind) by Indian Type Foundry, used under the SIL Open Font License 1.1 and packaged by [Fontsource](https://fontsource.org).
+- [Open Sans](https://github.com/googlefonts/opensans), used under the SIL Open Font License 1.1 and packaged by [Fontsource](https://fontsource.org).
+- The interface follows the look of AWS's [Cloudscape](https://cloudscape.design) design system. It uses none of its code.
 - [React](https://react.dev) and [Vite](https://vite.dev), used under the MIT License.
 - Every guest and family in the demo data is fictional.
 
