@@ -22,7 +22,8 @@ Write-Host "Building frontend for $env:VITE_API_URL"
 
 Push-Location "$root\frontend"
 try {
-    if (-not (Test-Path node_modules)) { npm ci; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" } }
+    npm ci # every time, so a pulled change to the packages is never missed
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
 } finally {
