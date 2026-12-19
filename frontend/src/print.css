@@ -1,0 +1,60 @@
+/* Sheets are drawn at their real paper size, so the preview is exactly what prints. */
+@page { margin: 0; }
+@page chart { size: A3 landscape; }
+@page a4 { size: A4 portrait; }
+
+.sheets { min-height: 100vh; padding-bottom: 32px; overflow-x: auto; background: #e9ebed; }
+.printbar { position: sticky; top: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 8px 24px; background: var(--nav); color: white; }
+.printbar a { color: white; }
+.printbar p { flex: 1; color: #c3cad3; }
+.printbar :focus-visible { outline-color: white; }
+
+.sheet { display: flex; flex-direction: column; gap: 2mm; margin: 24px auto 0; overflow: hidden; background: white; print-color-adjust: exact; }
+.sheet header, .sheet footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; }
+.sheet header { padding-bottom: 2mm; border-bottom: 2px solid var(--text); }
+.sheet header b { display: block; font-size: 1.15em; }
+.sheet header > p { text-align: right; }
+.sheet h1 { font-size: 10mm; line-height: 1.1; }
+.sheet footer { font-size: 3mm; line-height: 4mm; color: var(--text-2); }
+.sheet__wall { font-weight: 700; text-align: center; }
+
+.sheet--chart { page: chart; width: 420mm; height: 296.5mm; padding: 11mm 12mm 8mm; }
+.chart { flex: 1; display: grid; gap: 2mm 2.6mm; min-height: 0; }
+.chart > div { padding: 1.2mm 2mm; overflow: hidden; border: 1px solid #8c939d; border-radius: 1.5mm; }
+.chart h2 { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6mm; border-bottom: 1px solid #8c939d; font-size: 4.8mm; line-height: 5.6mm; }
+.chart small { font-size: 2.9mm; line-height: 1; font-weight: 400; color: #33393f; }
+.chart li { overflow: hidden; font-size: 2.9mm; line-height: 3.1mm; font-stretch: 84%; white-space: nowrap; text-overflow: ellipsis; }
+.chart .is-two-columns ul { columns: 2; column-gap: 2mm; }
+
+.sheet--index { page: a4; width: 210mm; height: 296.5mm; padding: 11mm 12mm 9mm; }
+.index { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6mm; padding-top: 2mm; }
+.index li { display: flex; justify-content: space-between; gap: 2mm; font-size: 3.1mm; line-height: 4.5mm; font-stretch: 88%; }
+.index li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.index small { font-size: 2.8mm; color: var(--text-2); }
+
+.sheet--cards { page: a4; width: 210mm; height: 296.5mm; gap: 0; }
+.card { display: grid; grid-template-columns: 55mm minmax(0, 1fr); gap: 7mm; height: 148.25mm; padding: 11mm 12mm 9mm; }
+.card + .card { border-top: 1px dashed #8c939d; }
+.card__table { display: flex; flex-direction: column; border-right: 2px solid var(--text); }
+.card__table > p:first-child { font-size: 4.5mm; font-weight: 700; }
+.card__table h1 { font-size: 30mm; line-height: 1; letter-spacing: -0.02em; }
+.card__table dl { display: grid; grid-template-columns: 16mm 1fr; margin-top: auto; }
+.card__table dt { color: var(--text-2); }
+.card__table dd { font-weight: 700; }
+.card__guests { display: flex; flex-direction: column; min-width: 0; }
+.card__guests h2 { margin-bottom: 1mm; padding-bottom: 0.6mm; border-bottom: 1px solid var(--line-2); font-size: 3.6mm; line-height: 5mm; }
+.card__guests section { margin-bottom: 3mm; }
+.card__guests li { display: flex; justify-content: space-between; gap: 3mm; font-size: 4.1mm; line-height: 5.9mm; }
+.card__guests li span { display: flex; gap: 1.5mm; }
+.card__guests i { align-self: center; padding: 0 2mm; border: 1px solid #56606e; border-radius: 3mm; font-size: 2.8mm; line-height: 4.2mm; font-style: normal; font-weight: 600; white-space: nowrap; }
+.card__guests footer { margin-top: auto; }
+.card--dense li { font-size: 3.3mm; line-height: 4.4mm; }
+.card--dense section { margin-bottom: 1.6mm; }
+.card--dense h2 { font-size: 3.1mm; line-height: 4mm; }
+
+@media print {
+  .printbar { display: none; }
+  .sheets { min-height: 0; padding: 0; overflow: visible; background: white; }
+  .sheet { margin: 0; break-after: page; }
+  .sheet:last-child { break-after: auto; }
+}

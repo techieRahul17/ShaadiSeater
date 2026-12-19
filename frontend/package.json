@@ -12,8 +12,7 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
-    "@fontsource/hind": "^5.3.1",
-    "@fontsource/rozha-one": "^5.3.1",
+    "@fontsource-variable/open-sans": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

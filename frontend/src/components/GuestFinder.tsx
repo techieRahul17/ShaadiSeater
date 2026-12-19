@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TableView } from "../lib/plan";
+import { Icon } from "./ui";
 
 interface Props {
   tables: TableView[];
@@ -34,11 +35,13 @@ export function GuestFinder({ tables, onFind }: Props) {
       }}
     >
       <label htmlFor="find-guest">Find a guest</label>
+      <Icon name="search" />
       <input
+        className="in"
         id="find-guest"
         type="search"
         autoComplete="off"
-        placeholder="Type a name"
+        placeholder="Search every table"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -48,7 +51,7 @@ export function GuestFinder({ tables, onFind }: Props) {
             <li key={guest.id}>
               <button type="button" onClick={() => choose(i)}>
                 <span>{guest.name}</span>
-                <span className="muted">{table.name}</span>
+                <span className="mut">{table.name}</span>
               </button>
             </li>
           ))}

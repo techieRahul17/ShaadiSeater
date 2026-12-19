@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, getJob, getLatestVersion, solveAndWait, startSolve } from "./client";
+import { ApiError, getJob, getSavedPlan, solveAndWait, startSolve } from "./client";
 import type { SolveRequest } from "./types";
 
 const req: SolveRequest = { eventId: "e", tables: [], guests: [] };
@@ -55,13 +55,21 @@ describe("api client", () => {
     ).rejects.toThrow(/did not finish/);
   });
 
-  it("reads the latest saved version, 0 when the event is new", async () => {
-    const saved = vi.fn().mockResolvedValue(respond(200, { eventId: "demo wedding", version: 3 }));
-    await expect(getLatestVersion("demo wedding", { baseUrl: "http://api", fetchImpl: saved })).resolves.toBe(3);
+  it("refuses a list the API would reject for its size, without sending it", async () => {
+    const fetchImpl = vi.fn();
+    const huge = { ...req, guests: Array.from({ length: 2000 }, (_, i) => ({ id: `G${i}`, name: "N".repeat(150) })) };
+    await expect(startSolve(huge, { baseUrl: "http://api", fetchImpl })).rejects.toThrow(/too large/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("reads the latest saved plan, null when the event is new", async () => {
+    const body = { eventId: "demo wedding", version: 3, plan: { assignments: {} } };
+    const saved = vi.fn().mockResolvedValue(respond(200, body));
+    await expect(getSavedPlan("demo wedding", { baseUrl: "http://api", fetchImpl: saved })).resolves.toEqual(body);
     expect(saved).toHaveBeenCalledWith("http://api/events/demo%20wedding/plan");
     const none = vi.fn().mockResolvedValue(respond(404, { status: "ERROR" }));
-    await expect(getLatestVersion("e", { baseUrl: "http://api", fetchImpl: none })).resolves.toBe(0);
+    await expect(getSavedPlan("e", { baseUrl: "http://api", fetchImpl: none })).resolves.toBeNull();
     const broken = vi.fn().mockResolvedValue(respond(500, { message: "boom" }));
-    await expect(getLatestVersion("e", { baseUrl: "http://api", fetchImpl: broken })).rejects.toBeInstanceOf(ApiError);
+    await expect(getSavedPlan("e", { baseUrl: "http://api", fetchImpl: broken })).rejects.toBeInstanceOf(ApiError);
   });
 });

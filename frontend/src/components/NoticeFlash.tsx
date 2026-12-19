@@ -1,0 +1,93 @@
+import { readableMessage } from "../lib/plan";
+import type { Attempt } from "../lib/plans";
+import { Alert, Flash } from "./ui";
+
+export const people = (n: number) => `${n.toLocaleString("en-IN")} ${n === 1 ? "guest" : "guests"}`;
+
+export const PROBLEM_TITLES: Record<string, string> = {
+  OVER_CAPACITY: "Too many guests",
+  NOT_ENOUGH_ACCESSIBLE: "Too few step-free seats",
+  PARTY_TOO_LARGE: "Family too large for any table",
+  PARTY_TOO_LARGE_FOR_ACCESSIBLE: "Family too large for a step-free table",
+  KEEP_APART_IN_FAMILY: "Two rules contradict each other",
+  COULD_NOT_PLACE: "Some guests don't fit",
+};
+
+export type Notice =
+  | { kind: "solved"; incremental: boolean; seated: number; added: number; moved: number; seconds: number; version: number }
+  /** ``trial``: the impossible list, which isn't this event's own guest list. */
+  | { kind: "refused"; attempt: Attempt; trial: boolean }
+  | { kind: "conflict" }
+  | { kind: "error"; text: string };
+
+interface Props {
+  notice: Notice;
+  hasPlan: boolean;
+  editHref?: string;
+  onReload: () => void;
+  onDismiss: () => void;
+}
+
+/** What the last action did, at the top of the page. */
+export function NoticeFlash({ notice, hasPlan, editHref, onReload, onDismiss }: Props) {
+  if (notice.kind === "solved") {
+    const { incremental, added, moved, seated, version } = notice;
+    const seconds = notice.seconds.toFixed(1);
+    return incremental ? (
+      <Flash tone="ok" title={`${added} more seated, only ${moved} moved.`} onDismiss={onDismiss}>
+        The other {people(seated - added - moved)} kept their tables. Saved as version {version} in {seconds} seconds.
+      </Flash>
+    ) : (
+      <Flash tone="ok" title="Everyone has a seat." onDismiss={onDismiss}>
+        {people(seated)} seated in {seconds} seconds and saved as version {version}.
+      </Flash>
+    );
+  }
+  if (notice.kind === "conflict") {
+    return (
+      <Flash
+        tone="error"
+        title="Someone saved a newer plan."
+        action={
+          <button type="button" className="btn btn--white" onClick={onReload}>
+            Load the latest plan
+          </button>
+        }
+      >
+        Your change was not saved.
+      </Flash>
+    );
+  }
+  if (notice.kind === "error") {
+    return (
+      <Flash tone="error" title="That didn't work." onDismiss={onDismiss}>
+        {notice.text}
+      </Flash>
+    );
+  }
+  const { result, request } = notice.attempt;
+  const problems = result.problems ?? [];
+  return (
+    <div className="refused">
+      <Flash
+        tone="error"
+        title={result.status === "INVALID" ? "This guest list has mistakes." : "This guest list can't be seated."}
+        onDismiss={onDismiss}
+        action={
+          editHref && !notice.trial ? (
+            <a className="btn btn--white" href={editHref}>
+              Edit event
+            </a>
+          ) : undefined
+        }
+      >
+        Nothing was saved{hasPlan && ", and the plan below hasn't changed"}. Fix {problems.length === 1 ? "this" : "these"} first:
+      </Flash>
+      {problems.map((p) => (
+        <Alert key={p.code + p.message} tone="error" title={PROBLEM_TITLES[p.code] ?? "Needs fixing"}>
+          <p>{readableMessage(p, request)}</p>
+        </Alert>
+      ))}
+    </div>
+  );
+}

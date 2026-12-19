@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan, SolveRequest } from "../api/types";
-import { moveGroups, readableMessage, signatureChecks, tableViews, warmthColor, withLateGuests } from "./plan";
+import { moveGroups, readableMessage, repairing, seatIndex, signatureChecks, tableViews, warmthColor, withGuests } from "./plan";
 
 const request: SolveRequest = {
   eventId: "e",
@@ -32,11 +32,11 @@ const plan: Plan = {
 };
 
 describe("warmthColor", () => {
-  it("goes from night blue at the door to marigold at the fire and clamps", () => {
+  it("goes from cool blue at the door to amber at the fire and clamps", () => {
     expect(warmthColor(0)).toBe(warmthColor(-5));
     expect(warmthColor(10)).toBe(warmthColor(42));
-    expect(warmthColor(0)).toBe("rgb(27, 38, 89)");
-    expect(warmthColor(10)).toBe("rgb(248, 182, 64)");
+    expect(warmthColor(0)).toBe("rgb(185, 209, 238)");
+    expect(warmthColor(10)).toBe("rgb(242, 163, 58)");
   });
 });
 
@@ -74,9 +74,9 @@ describe("signatureChecks", () => {
   });
 });
 
-describe("withLateGuests", () => {
+describe("adding late guests", () => {
   it("builds an incremental request on top of the current plan", () => {
-    const next = withLateGuests(request, plan, { parties: [{ id: "L" }], guests: [{ id: "LATE", partyId: "L" }] });
+    const next = repairing(withGuests(request, { parties: [{ id: "L" }], guests: [{ id: "LATE", partyId: "L" }] }), plan);
     expect(next.mode).toBe("incremental");
     expect(next.baseVersion).toBe(2);
     expect(next.previousAssignments).toBe(plan.assignments);
@@ -86,14 +86,40 @@ describe("withLateGuests", () => {
 });
 
 describe("keep-apart markers", () => {
-  it("marks both guests when only one lists the rule", () => {
+  it("names the other guest on both sides when only one lists the rule", () => {
     const pair: SolveRequest = {
       eventId: "e",
       tables: [{ id: "T", capacity: 3 }],
-      guests: [{ id: "A", keepApart: ["B"] }, { id: "B" }, { id: "C" }],
+      guests: [{ id: "A", name: "Asha", keepApart: ["B"] }, { id: "B", name: "Bina" }, { id: "C", name: "Charu" }],
     };
     const [view] = tableViews(pair, { ...plan, assignments: { A: "T", B: "T", C: "T" } });
-    expect(view.guests.map((g) => g.keepApart)).toEqual([true, true, false]);
+    expect(view.guests.map((g) => g.apartFrom)).toEqual([["Bina"], ["Asha"], []]);
+  });
+});
+
+describe("seatIndex", () => {
+  it("sorts by name and tells guests with the same name apart", () => {
+    const list: SolveRequest = {
+      eventId: "e",
+      tables: [
+        { id: "T1", name: "Table 1", capacity: 3 },
+        { id: "T2", name: "Table 2", capacity: 3 },
+      ],
+      parties: [{ id: "P" }],
+      guests: [
+        { id: "1", name: "Ravi Iyer", partyId: "P" },
+        { id: "2", name: "Zoya Khan" },
+        { id: "3", name: "Meena Iyer", partyId: "P" },
+        { id: "4", name: "Ravi Iyer" },
+      ],
+    };
+    const index = seatIndex(tableViews(list, { ...plan, assignments: { "1": "T1", "2": "T1", "3": "T1", "4": "T2" } }));
+    expect(index.map((e) => [e.name, e.table, e.companion])).toEqual([
+      ["Meena Iyer", "1", undefined],
+      ["Ravi Iyer", "1", "Meena Iyer"],
+      ["Ravi Iyer", "2", undefined],
+      ["Zoya Khan", "1", undefined],
+    ]);
   });
 });
 

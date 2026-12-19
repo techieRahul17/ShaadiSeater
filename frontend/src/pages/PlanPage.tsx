@@ -1,0 +1,471 @@
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { SolveRequest } from "../api/types";
+import { AddGuestsDialog } from "../components/AddGuestsDialog";
+import { DownloadDialog } from "../components/DownloadDialog";
+import { FloorView } from "../components/FloorView";
+import { GuestFinder } from "../components/GuestFinder";
+import { HowItWorks } from "../components/HowItWorks";
+import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
+import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/StyleDialog";
+import { TableDetail } from "../components/TableDetail";
+import { TableList } from "../components/TableList";
+import { Facts, Flash, Icon, PageHeader, Panel, Shell, Status } from "../components/ui";
+import { type StoredEvent, impossibleWedding, lateFamily, requestOf, resetDemo, saveEvent, useEvents, withRules } from "../lib/events";
+import {
+  HEAT_STOPS,
+  type Need,
+  moveGroups,
+  repairing,
+  shortName,
+  signatureChecks,
+  tableViews,
+  warmthColor,
+  withGuests,
+} from "../lib/plan";
+import { errorText, forgetPlan, latestVersion, loadedPlan, restorePlan, seat } from "../lib/plans";
+import { go, links } from "../lib/route";
+
+/** Events the wizard has just created, to be seated as soon as their page opens. */
+export const seatOnArrival = new Set<string>();
+
+const FOCUS_LABELS: Record<Need, string> = {
+  warm: "Needs a warm seat",
+  wheelchair: "Uses a wheelchair",
+  apart: "Kept apart",
+  pending: "No reply yet",
+};
+
+const scale = `linear-gradient(to right, ${HEAT_STOPS.map(([w]) => `${warmthColor(w)} ${w * 10}%`).join(", ")})`;
+
+export function PlanPage({ id }: { id: string }) {
+  const event = useEvents().find((e) => e.id === id);
+  const [loading, setLoading] = useState(() => !loadedPlan(id) && (!event || !!event.saved));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [found, setFound] = useState<string | null>(null);
+  const [focus, setFocus] = useState<Need | null>(null);
+  const [look, setLook] = useState<Look>(savedLook);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | null>(null);
+
+  const current = loadedPlan(id);
+  const plan = current?.plan ?? null;
+  const request = useMemo(
+    () => current?.request ?? (event ? withRules(requestOf(event), id, event.rules) : null),
+    [current, event, id],
+  );
+  const views = useMemo(() => (request ? tableViews(request, plan) : []), [request, plan]);
+  const checks = useMemo(() => (request ? signatureChecks(request, plan ?? { assignments: {} }) : []), [request, plan]);
+  const moves = useMemo(() => (request ? moveGroups(request, plan) : []), [request, plan]);
+  const tableName = (tid: string) => views.find((v) => v.id === tid)?.name ?? tid;
+  const selectedView = views.find((v) => v.id === selected);
+
+  useEffect(() => {
+    if (!busy) return;
+    const started = performance.now();
+    const timer = setInterval(() => setElapsed(performance.now() - started), 100);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  async function restore() {
+    setLoading(true);
+    setNotice(null);
+    try {
+      await restorePlan(id);
+    } catch (e) {
+      setNotice({ kind: "error", text: errorText(e) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Once per event: App gives this page a new key when the event changes.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    if (event && seatOnArrival.delete(id)) void seatEveryone(event);
+    else if (loading) void restore();
+  });
+
+  // On narrow screens the guest list sits under the floor plan, out of sight of the table just tapped.
+  useEffect(() => {
+    if (selected && window.matchMedia?.("(max-width: 1100px)").matches) {
+      document.querySelector(".detail")?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selected]);
+
+  async function run(
+    target: StoredEvent,
+    label: string,
+    list: SolveRequest,
+    build: (clean: SolveRequest) => SolveRequest | Promise<SolveRequest>,
+    trial = false,
+  ) {
+    setBusy(label);
+    setElapsed(0);
+    setNotice(null);
+    setSelected(null);
+    setFound(null);
+    setFocus(null);
+    const started = performance.now();
+    try {
+      const attempt = await seat(target, list, build);
+      const { status, plan: next, problems } = attempt.result;
+      if (status === "SOLVED" && next) {
+        setNotice({
+          kind: "solved",
+          incremental: next.mode === "incremental",
+          seated: next.stats.seated,
+          added: next.newlySeated.length,
+          moved: next.stats.churn,
+          seconds: (performance.now() - started) / 1000,
+          version: next.version,
+        });
+      } else if (status === "CONFLICT") setNotice({ kind: "conflict" });
+      else if (status === "INFEASIBLE" || status === "INVALID") {
+        setNotice({ kind: "refused", attempt, trial });
+        if (!trial && !target.saved) {
+          const title = PROBLEM_TITLES[problems?.[0]?.code ?? ""];
+          saveEvent({ ...target, blocked: title ?? "The guest list needs fixing" });
+        }
+      } else setNotice({ kind: "error", text: "The solver stopped unexpectedly. Nothing was saved. Try again." });
+    } catch (e) {
+      setNotice({ kind: "error", text: errorText(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Build on the latest saved version, so a plan saved in another tab doesn't cause a conflict.
+  const onLatest = async (clean: SolveRequest) => ({ ...clean, baseVersion: await latestVersion(id) });
+
+  function seatEveryone(target: StoredEvent) {
+    const list = requestOf(target);
+    const n = withRules(list, id, target.rules).guests.filter((g) => g.rsvp !== "no").length;
+    return run(target, `Seating ${people(n)}.`, list, onLatest);
+  }
+
+  if (!event || !request) {
+    return (
+      <Shell crumbs={[{ label: "Events", href: links.events }, { label: "Seating plan" }]}>
+        {loading ? (
+          <Flash tone="info" busy title="Opening the seating plan." />
+        ) : (
+          <>
+            <PageHeader title={notice ? "The event couldn't be opened" : "Event not found"}>
+              {notice?.kind === "error" ? notice.text : "No seating plan is saved under this link."}
+            </PageHeader>
+            <div className="acts">
+              <a className="btn btn--primary" href={links.events}>
+                See all events
+              </a>
+              {notice && (
+                <button type="button" className="btn" onClick={restore}>
+                  Try again
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </Shell>
+    );
+  }
+
+  const list = requestOf(event);
+  const attending = request.guests.filter((g) => g.rsvp !== "no");
+  const pending = attending.filter((g) => g.rsvp !== "yes").length;
+  const seats = request.tables.reduce((n, t) => n + t.capacity, 0);
+  const seated = plan?.stats.seated ?? 0;
+  const working = !!busy || loading;
+  const lateAdded = list.guests.some((g) => g.id === lateFamily.guests[0].id);
+
+  function addGuests(target: StoredEvent, added: Pick<SolveRequest, "guests" | "parties">, label: string) {
+    setDialog(null);
+    return run(target, label, withGuests(list, added), plan ? (clean) => repairing(clean, plan) : onLatest);
+  }
+
+  const tryImpossible = () =>
+    run(event, "Checking the impossible guest list.", impossibleWedding, (clean) => ({ ...clean, eventId: impossibleWedding.eventId }), true);
+
+  function startOver() {
+    forgetPlan(id);
+    go(links.plan(resetDemo(id).id));
+  }
+
+  function select(tid: string) {
+    setFound(null);
+    setSelected((now) => (now === tid ? null : tid));
+  }
+
+  const focusButton = (need: Need) =>
+    plan &&
+    (look === "dots" || look === "initials") && (
+      <button type="button" className="link" aria-pressed={focus === need} onClick={() => setFocus(focus === need ? null : need)}>
+        {focus === need ? "Show everyone" : "Show on plan"}
+      </button>
+    );
+
+  const check = ({ need, ok, total }: (typeof checks)[number]): ReactNode => {
+    if (total === 0) return <span className="mut">None needed</span>;
+    if (!plan) return <span className="mut">{total} to seat</span>;
+    return (
+      <>
+        <Status tone={ok === total ? "ok" : "error"} icon={ok === total ? "ok" : "error"}>
+          {ok} of {total} met
+        </Status>
+        {focusButton(need)}
+      </>
+    );
+  };
+
+  return (
+    <Shell crumbs={[{ label: "Events", href: links.events }, { label: event.name }]}>
+      {loading && <Flash tone="info" busy title="Opening the saved plan." />}
+      {busy && (
+        <Flash tone="info" busy title={busy}>
+          {(elapsed / 1000).toFixed(1)} seconds
+        </Flash>
+      )}
+      {!busy && notice && (
+        <NoticeFlash
+          notice={notice}
+          hasPlan={!!plan}
+          editHref={event.hall && links.edit(id)}
+          onReload={() => {
+            forgetPlan(id);
+            void restore();
+          }}
+          onDismiss={() => setNotice(null)}
+        />
+      )}
+
+      <PageHeader
+        title={event.name}
+        info={
+          <button type="button" className="link" onClick={() => setDialog("info")}>
+            How it works
+          </button>
+        }
+        actions={
+          <>
+            {event.hall && (
+              <a className="btn" href={links.edit(id)}>
+                <Icon name="edit" /> Edit event
+              </a>
+            )}
+            <button type="button" className="btn" disabled={working} onClick={() => setDialog("add")}>
+              <Icon name="add" /> Add guests
+            </button>
+            <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("download")}>
+              <Icon name="download" /> Download
+            </button>
+            <button type="button" className="btn btn--primary" disabled={working} onClick={() => seatEveryone(event)}>
+              Seat everyone
+            </button>
+          </>
+        }
+      >
+        {request.tables.length} tables, {seats} seats, {people(list.guests.length)} invited. Rules are never broken, and everything else is made
+        as good as possible.
+      </PageHeader>
+
+      <Panel title="Plan summary">
+        <Facts
+          items={[
+            ["Guests seated", `${seated} of ${attending.length} attending`],
+            ["Seats free", `${seats - seated} of ${seats}`],
+            [
+              "Solve time",
+              plan ? (
+                `${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} searches in parallel`
+              ) : (
+                <span className="mut">Not seated yet</span>
+              ),
+            ],
+            [
+              "Saved version",
+              plan ? `${plan.version}, ${plan.mode === "incremental" ? "with late changes" : "full plan"}` : <span className="mut">None yet</span>,
+            ],
+            ...checks.map((c): [string, ReactNode] => [c.label, check(c)]),
+            [
+              "No reply yet",
+              pending ? (
+                <>
+                  <Status tone="quiet" icon="clock">
+                    {pending} {pending === 1 ? "seat" : "seats"} held
+                  </Status>
+                  {focusButton("pending")}
+                </>
+              ) : (
+                <span className="mut">Nobody</span>
+              ),
+            ],
+          ]}
+        />
+      </Panel>
+
+      <div className="split">
+        <Panel
+          title="Floor plan"
+          count={request.tables.length}
+          description={
+            plan ? (
+              "Select a table to see who sits there."
+            ) : (
+              <>
+                Every chair is empty. Choose <b>Seat everyone</b> to fill the hall.
+              </>
+            )
+          }
+          actions={
+            <>
+              {event.sample && (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={working || !plan || lateAdded}
+                    onClick={() => addGuests(event, lateFamily, "Making room for a late family of six.")}
+                  >
+                    Add a late family
+                  </button>
+                  <button type="button" className="btn" disabled={working} onClick={tryImpossible}>
+                    Try an impossible list
+                  </button>
+                  {plan && (
+                    <button type="button" className="btn btn--quiet" disabled={working} onClick={startOver}>
+                      Start over
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                className="iconbtn iconbtn--ring"
+                aria-label={`Table style: ${FLOOR_LOOKS[look].label}`}
+                title="Table style"
+                onClick={() => setDialog("style")}
+              >
+                <Icon name="style" />
+              </button>
+            </>
+          }
+        >
+          {look === "list" ? (
+            <TableList tables={views} selected={selected} onSelect={select} />
+          ) : (
+            <>
+              <FloorView
+                tables={views}
+                moves={moves}
+                selected={selected}
+                highlightedGuest={found}
+                focus={focus}
+                look={look}
+                busy={working}
+                planKey={plan?.version}
+                changesOnly={plan?.mode === "incremental"}
+                onSelect={select}
+              />
+              <ul className="legend" aria-label="Key">
+                {focus ? (
+                  <li>
+                    <i className="dot dot--match" /> {FOCUS_LABELS[focus]}
+                  </li>
+                ) : (
+                  <li>
+                    <i className="dot" /> Seat taken
+                  </li>
+                )}
+                {!focus && plan?.mode === "incremental" && (
+                  <>
+                    <li>
+                      <i className="dot dot--new" /> Just added
+                    </li>
+                    <li>
+                      <i className="dot dot--moved" /> Moved
+                    </li>
+                  </>
+                )}
+                <li>
+                  <i className="dot dot--free" /> Seat free
+                </li>
+                <li>
+                  <i className="dot dot--step-free" /> Step-free table
+                </li>
+                <li className="legend__heat">
+                  Cold <i style={{ background: scale }} /> Warm
+                </li>
+              </ul>
+            </>
+          )}
+        </Panel>
+
+        <aside className="panel side" aria-label="Guests and tables">
+          <div className="panel__body">
+            {plan && (
+              <GuestFinder
+                tables={views}
+                onFind={(tid, gid) => {
+                  setSelected(tid);
+                  setFound(gid);
+                }}
+              />
+            )}
+            {selectedView ? (
+              <TableDetail
+                table={selectedView}
+                highlightedGuest={found}
+                tableName={(tid) => shortName(tableName(tid))}
+                printHref={links.print(id, { sheets: "cards", table: selectedView.id })}
+                onClose={() => setSelected(null)}
+              />
+            ) : moves.length > 0 ? (
+              <section className="moves">
+                <h2>
+                  Who moved <span className="count">({plan?.moved.length})</span>
+                </h2>
+                <p className="mut">Everyone else kept their table.</p>
+                <ul>
+                  {moves.map((m) => (
+                    <li key={`${m.from}-${m.to}`}>
+                      <button type="button" onClick={() => select(m.to)}>
+                        <strong>
+                          {tableName(m.from)} to {tableName(m.to)}
+                        </strong>
+                        <span>{m.names.join(", ")}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              <div className="empty">
+                <h2>{plan ? "No table selected" : "No plan yet"}</h2>
+                <p className="mut">
+                  {plan
+                    ? "Select a table to see who sits there and why, or search for a guest."
+                    : "Once everyone has a seat, you can open any table, search for a guest and print the cards."}
+                </p>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {dialog === "add" && (
+        <AddGuestsDialog
+          existing={list}
+          hasPlan={!!plan}
+          onAdd={(added) => addGuests(event, added, `Adding ${people(added.guests.length)}.`)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "download" && plan && <DownloadDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
+      {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
+      {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
+    </Shell>
+  );
+}

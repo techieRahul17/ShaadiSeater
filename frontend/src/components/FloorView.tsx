@@ -1,14 +1,18 @@
 import type { KeyboardEvent } from "react";
-import type { MoveGroup, TableView } from "../lib/plan";
-import { warmthColor } from "../lib/plan";
+import type { GuestChip, MoveGroup, Need, TableView } from "../lib/plan";
+import { hasNeed, shortName, warmthColor } from "../lib/plan";
 import { useMediaQuery } from "../lib/useMediaQuery";
-import { SeatMark, seatClass } from "./Seat";
+
+export type FloorStyle = "dots" | "initials" | "ring";
 
 interface Props {
   tables: TableView[];
   moves?: MoveGroup[];
   selected?: string | null;
   highlightedGuest?: string | null;
+  /** Pick out the guests with one need and fade the rest. */
+  focus?: Need | null;
+  look?: FloorStyle;
   busy?: boolean;
   /** Changes with every plan, so the seating animation replays. */
   planKey?: string | number;
@@ -18,10 +22,11 @@ interface Props {
 }
 
 // Drawing units. The SVG scales to its container, so these are ratios rather than pixels.
-const CLOTH = 56;
-const SEAT_RING = 44;
-const PITCH = 132; // distance between the two closest tables
-const WALL = 46; // strip for the door and the fireplace
+const CLOTH = 31;
+const SEAT_RING = 46;
+const REACH = 56; // everything a table draws fits in this radius
+const PITCH = 124; // distance between the two closest tables
+const WALL = 34; // strip for the door and the fireplace
 
 interface Point {
   x: number;
@@ -43,8 +48,8 @@ function layOut(tables: TableView[], sideways: boolean) {
   const down = (t: TableView) => (sideways ? t.x : t.y);
   const minAcross = Math.min(...tables.map(across));
   const minDown = Math.min(...tables.map(down));
-  const padAcross = CLOTH + (sideways ? WALL : 22);
-  const padDown = CLOTH + (sideways ? 18 : WALL);
+  const padAcross = REACH + (sideways ? WALL : 8);
+  const padDown = REACH + (sideways ? 8 : WALL);
   const at = new Map<string, Point>(
     tables.map((t) => [
       t.id,
@@ -65,19 +70,7 @@ function zoneCentre(tables: TableView[], at: Map<string, Point>, zone: string, a
   return along.length ? (Math.min(...along) + Math.max(...along)) / 2 : null;
 }
 
-/** Average warmth row by row, so the floor is right at the walls too, where the table glows fade out. */
-function heatStops(tables: TableView[], at: Map<string, Point>, depth: number, axis: "x" | "y"): [number, string][] {
-  const rows = new Map<number, number[]>();
-  for (const t of tables) {
-    const key = at.get(t.id)![axis];
-    rows.set(key, [...(rows.get(key) ?? []), t.warmth]);
-  }
-  return [...rows]
-    .sort(([a], [b]) => a - b)
-    .map(([p, warmths]) => [p / depth, warmthColor(warmths.reduce((a, b) => a + b, 0) / warmths.length)]);
-}
-
-/** A gentle curve between two tables, stopping at the edge of each cloth. */
+/** A gentle curve between two tables, stopping at the edge of each one. */
 function journey(from: Point, to: Point): string {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -86,17 +79,73 @@ function journey(from: Point, to: Point): string {
   const mid = { x: (from.x + to.x) / 2 - (dy / length) * bend, y: (from.y + to.y) / 2 + (dx / length) * bend };
   const edge = (p: Point) => {
     const d = Math.hypot(mid.x - p.x, mid.y - p.y) || 1;
-    const reach = (CLOTH + 6) / d;
+    const reach = (CLOTH + 5) / d;
     return `${(p.x + (mid.x - p.x) * reach).toFixed(1)} ${(p.y + (mid.y - p.y) * reach).toFixed(1)}`;
   };
   return `M${edge(from)}Q${mid.x.toFixed(1)} ${mid.y.toFixed(1)} ${edge(to)}`;
 }
 
-function WheelchairIcon() {
+function initials(name: string): string {
+  if (name.startsWith("Guest of ")) return "+1";
+  const words = name.replace(/\(.*\)/, "").trim().split(/\s+/);
+  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return letters.map((w) => [...w][0] ?? "").join("").toUpperCase();
+}
+
+function seatClass(g: GuestChip, focus: Need | null | undefined, found: boolean): string {
+  const c = ["seat"];
+  if (g.moved) c.push("seat--moved");
+  if (g.isNew) c.push("seat--new");
+  if (focus) c.push(hasNeed(g, focus) ? "seat--match" : "seat--faded");
+  if (found) c.push("seat--found");
+  return c.join(" ");
+}
+
+function Seats({ table, look, focus, highlightedGuest, changesOnly }: Pick<Props, "look" | "focus" | "highlightedGuest" | "changesOnly"> & { table: TableView }) {
+  const places = Math.max(table.capacity, table.guests.length);
+  const room = (Math.PI * SEAT_RING) / Math.max(places, 1) - 0.6;
+  const r = look === "initials" ? Math.min(9.5, room) : Math.min(5, room);
+  return Array.from({ length: places }, (_, i) => {
+    const angle = (i / places) * 2 * Math.PI - Math.PI / 2;
+    const spot = `translate(${(Math.cos(angle) * SEAT_RING).toFixed(2)} ${(Math.sin(angle) * SEAT_RING).toFixed(2)})`;
+    const g = table.guests[i];
+    if (!g) return <circle key={`empty-${i}`} className="seat-empty" r={look === "initials" ? r - 1 : r} transform={spot} />;
+    // A full plan fills the room outwards from the fire; a re-solve waits for the paths to be drawn.
+    const delay = changesOnly ? 700 + i * 25 : (10 - table.warmth) * 60 + i * 12;
+    return (
+      <g key={g.id} transform={spot}>
+        <g
+          className={seatClass(g, focus, highlightedGuest === g.id)}
+          style={{ animationDelay: `${delay}ms` }}
+          data-testid={`seat-${g.id}`}
+        >
+          <title>{g.name}</title>
+          <circle r={r} />
+          {look === "initials" && r > 6.5 && (
+            <text y={r * 0.34} fontSize={r * 0.92}>
+              {initials(g.name)}
+            </text>
+          )}
+        </g>
+      </g>
+    );
+  });
+}
+
+/** How full the table is, as an arc that closes when every seat is taken. */
+function Ring({ table, changed }: { table: TableView; changed: boolean }) {
+  const share = table.capacity ? Math.min(1, table.guests.length / table.capacity) : 0;
   return (
-    <g className="cloth__access" transform="translate(0 21)" aria-hidden="true">
-      <circle cx="-1" cy="-7" r="1.9" />
-      <path d="M-1-3.5V2H4l2.5 5M-3.4-.6A5 5 0 1 0 4 5.2M-1-1h4" />
+    <g transform="rotate(-90)">
+      <circle className="occupancy" r={SEAT_RING - 3} />
+      {share > 0 && (
+        <circle
+          className={`occupancy occupancy--taken${changed ? " occupancy--changed" : ""}`}
+          r={SEAT_RING - 3}
+          pathLength={1}
+          strokeDasharray={`${share} 1`}
+        />
+      )}
     </g>
   );
 }
@@ -106,12 +155,14 @@ export function FloorView({
   moves = [],
   selected,
   highlightedGuest,
+  focus,
+  look = "dots",
   busy,
   planKey,
   changesOnly,
   onSelect,
 }: Props) {
-  // On a phone the room is turned on its side: five tables across instead of eight.
+  // On a phone the room is turned on its side, so the tables stay large enough to tap.
   const sideways = useMediaQuery("(max-width: 640px)");
   const { at, width, height } = layOut(tables, sideways);
   const axis = sideways ? "y" : "x";
@@ -132,61 +183,36 @@ export function FloorView({
     <svg
       className={`floor${busy ? " floor--busy" : ""}${changesOnly ? " floor--changes" : ""}`}
       viewBox={`0 0 ${width} ${height}`}
+      style={{ maxWidth: width * 1.15 }}
       role="group"
       aria-label="Floor plan"
     >
       <defs>
-        <filter id="heat-blur" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="46" />
-        </filter>
-        <marker
-          id="arrive"
-          viewBox="0 0 12 12"
-          refX="6"
-          refY="6"
-          markerWidth="20"
-          markerHeight="20"
-          markerUnits="userSpaceOnUse"
-          orient="auto"
-        >
+        <marker id="arrive" viewBox="0 0 12 12" refX="7" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto">
           <path d="M2 2 10 6 2 10z" className="journey__head" />
         </marker>
-        <linearGradient id="heat-base" {...(sideways ? { x2: 1, y2: 0 } : { x2: 0, y2: 1 })}>
-          {heatStops(tables, at, farWall, sideways ? "x" : "y").map(([offset, color]) => (
-            <stop key={offset} offset={offset} stopColor={color} />
-          ))}
-        </linearGradient>
       </defs>
-
-      <rect width={width} height={height} fill="url(#heat-base)" />
-      <g filter="url(#heat-blur)" className="heat">
-        {tables.map((t) => {
-          const p = at.get(t.id)!;
-          return <circle key={t.id} cx={p.x} cy={p.y} r={PITCH} fill={warmthColor(t.warmth)} />;
-        })}
-      </g>
 
       {door !== null && (
         <g>
           <path
-            className="wall__door"
+            className="wall"
             transform={sideways ? `matrix(0 1 1 0 0 ${door})` : `translate(${door} 0)`}
-            d="M-84 1.5H-46M84 1.5H46M-46 0V32A32 32 0 0 0-14 1M46 0V32A32 32 0 0 1 14 1"
+            d="M-150 2H-92M150 2H92"
           />
-          <text className="wall__label" transform={wallLabel(door + (sideways ? -118 : 118), 26)}>
+          <text className="wall__label" transform={wallLabel(door, 16)}>
             Door
           </text>
         </g>
       )}
       {fire !== null && (
         <g>
-          <rect
-            className="wall__hearth"
-            {...(sideways
-              ? { x: farWall - 9, y: fire - 150, width: 9, height: 300 }
-              : { x: fire - 150, y: farWall - 9, width: 300, height: 9 })}
+          <path
+            className="wall wall--fire"
+            transform={sideways ? `matrix(0 1 1 0 ${farWall} ${fire})` : `translate(${fire} ${farWall})`}
+            d="M-150-2H150"
           />
-          <text className="wall__label wall__label--fire" transform={wallLabel(fire, farWall - 18)}>
+          <text className="wall__label wall__label--fire" transform={wallLabel(fire, farWall - 12)}>
             Fireplace
           </text>
         </g>
@@ -194,7 +220,6 @@ export function FloorView({
 
       {tables.map((t) => {
         const p = at.get(t.id)!;
-        const places = Math.max(t.capacity, t.guests.length);
         return (
           <g
             key={t.id}
@@ -208,54 +233,43 @@ export function FloorView({
             onClick={() => onSelect?.(t.id)}
             onKeyDown={(e) => onKey(e, t.id)}
           >
-            <circle className="cloth__shadow" r={CLOTH} cy={4} />
-            <circle className="cloth" r={CLOTH} />
-            <text className="cloth__name" y={t.accessible ? -8 : 4}>
-              {t.name.replace(/^Table /, "")}
+            <circle className="table__hit" r={REACH} />
+            <circle className="table__halo" r={CLOTH + 4.5} />
+            <circle
+              className={`cloth${t.accessible ? " cloth--step-free" : ""}`}
+              r={t.accessible ? CLOTH - 1.25 : CLOTH}
+              fill={warmthColor(t.warmth)}
+            />
+            <text className="cloth__name" y={2}>
+              {shortName(t.name)}
             </text>
-            <text className="cloth__count" y={t.accessible ? 6 : 19}>
+            <text className="cloth__count" y={16}>
               {t.guests.length}/{t.capacity}
             </text>
-            {t.accessible && <WheelchairIcon />}
             <g key={planKey}>
-              {Array.from({ length: places }, (_, i) => {
-                const angle = (i / places) * 2 * Math.PI - Math.PI / 2;
-                const spot = `translate(${(Math.cos(angle) * SEAT_RING).toFixed(2)} ${(Math.sin(angle) * SEAT_RING).toFixed(2)})`;
-                const g = t.guests[i];
-                if (!g) return <circle key={`empty-${i}`} className="seat-empty" r={3} transform={spot} />;
-                // A full plan fills the room outwards from the fire; a re-solve waits for the paths to be drawn.
-                const delay = changesOnly ? 700 + i * 25 : (10 - t.warmth) * 70 + i * 14;
-                return (
-                  <g key={g.id} transform={spot}>
-                    <g
-                      className={`${seatClass(g)}${highlightedGuest === g.id ? " seat--found" : ""}`}
-                      style={{ animationDelay: `${delay}ms` }}
-                      data-testid={`seat-${g.id}`}
-                    >
-                      <title>{g.name}</title>
-                      <SeatMark guest={g} />
-                    </g>
-                  </g>
-                );
-              })}
+              {look === "ring" ? (
+                <Ring table={t} changed={t.guests.some((g) => g.isNew || g.moved)} />
+              ) : (
+                <Seats table={t} look={look} focus={focus} highlightedGuest={highlightedGuest} changesOnly={changesOnly} />
+              )}
             </g>
           </g>
         );
       })}
 
-      {/* Above the tables, because most journeys cross one. The dark casing keeps them visible on the cloth. */}
+      {/* Above the tables, because most journeys cross one. The white casing keeps them readable. */}
       <g key={`journeys-${planKey}`} className="journeys">
         {moves.map((m) => {
           const from = at.get(m.from);
           const to = at.get(m.to);
           if (!from || !to) return null;
           const d = journey(from, to);
-          const width = 2 + Math.min(4, m.names.length * 0.6);
+          const line = 1.6 + Math.min(2.4, m.names.length * 0.4);
           return (
             <g key={`${m.from}-${m.to}`}>
-              <path d={d} pathLength={1} className="journey journey--casing" style={{ strokeWidth: width + 4 }} />
+              <path d={d} pathLength={1} className="journey journey--casing" style={{ strokeWidth: line + 3.5 }} />
               <path d={d} className="journey__end" markerEnd="url(#arrive)" />
-              <path d={d} pathLength={1} className="journey" style={{ strokeWidth: width }} />
+              <path d={d} pathLength={1} className="journey" style={{ strokeWidth: line }} />
             </g>
           );
         })}

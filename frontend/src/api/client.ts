@@ -1,4 +1,4 @@
-import type { JobResult, SolveRequest } from "./types";
+import type { JobResult, Plan, SolveRequest } from "./types";
 
 export interface ClientOptions {
   baseUrl: string;
@@ -18,6 +18,9 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+
+/** The API refuses bodies over 250 KB. */
+const MAX_REQUEST_BYTES = 250_000;
 
 export const DEFAULT_API_URL = "http://localhost:8787";
 
@@ -40,10 +43,14 @@ async function readJson(res: Response): Promise<unknown> {
 /** POST /solve -> job id. */
 export async function startSolve(request: SolveRequest, opts: ClientOptions): Promise<string> {
   const f = opts.fetchImpl ?? fetch;
+  const payload = JSON.stringify(request);
+  if (new Blob([payload]).size > MAX_REQUEST_BYTES) {
+    throw new ApiError("This guest list is too large to send. Shorten the family names, or split it into two events.", 413);
+  }
   const res = await f(`${opts.baseUrl}/solve`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
+    body: payload,
   });
   const body = (await readJson(res)) as { jobId?: string; problems?: { message: string }[] } | null;
   if (res.status !== 202 || !body?.jobId) {
@@ -63,16 +70,23 @@ export async function getJob(jobId: string, opts: ClientOptions): Promise<JobRes
   return body;
 }
 
-/** GET /events/{eventId}/plan -> the latest saved version, or 0 if the event has no plan yet. */
-export async function getLatestVersion(eventId: string, opts: ClientOptions): Promise<number> {
+export interface SavedPlan {
+  version: number;
+  createdAt?: number;
+  plan: Plan;
+  request?: SolveRequest;
+}
+
+/** GET /events/{eventId}/plan -> the latest saved plan, or null if the event has none yet. */
+export async function getSavedPlan(eventId: string, opts: ClientOptions): Promise<SavedPlan | null> {
   const f = opts.fetchImpl ?? fetch;
   const res = await f(`${opts.baseUrl}/events/${encodeURIComponent(eventId)}/plan`);
-  if (res.status === 404) return 0;
-  const body = (await readJson(res)) as { version?: unknown } | null;
-  if (!res.ok || typeof body?.version !== "number") {
-    throw new ApiError(`Could not read the saved plan for ${eventId} (${res.status})`, res.status, body);
+  if (res.status === 404) return null;
+  const body = (await readJson(res)) as SavedPlan | null;
+  if (!res.ok || typeof body?.version !== "number" || !body.plan) {
+    throw new ApiError(`The saved plan could not be read (${res.status}).`, res.status, body);
   }
-  return body.version;
+  return body;
 }
 
 /** Start a solve and poll until it finishes. ``onTick`` gets the elapsed ms on every poll. */

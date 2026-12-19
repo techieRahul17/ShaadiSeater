@@ -1,0 +1,92 @@
+import { apiBaseUrl, getSavedPlan, solveAndWait } from "../api/client";
+import type { JobResult, Plan, SolveRequest } from "../api/types";
+import { type StoredEvent, demoWedding, getEvent, nameFromId, requestOf, saveEvent, withRules } from "./events";
+
+export interface LoadedPlan {
+  /** What the solver was given for this plan. */
+  request: SolveRequest;
+  plan: Plan;
+  seconds?: number;
+}
+
+// Plans already on this page, so moving between the plan and the print view doesn't load them again.
+const loaded = new Map<string, LoadedPlan>();
+
+export const loadedPlan = (eventId: string) => loaded.get(eventId);
+export const forgetPlan = (eventId: string) => loaded.delete(eventId);
+
+const options = () => ({ baseUrl: apiBaseUrl() });
+
+const listOnly = (eventId: string, { tables, parties, guests }: SolveRequest): SolveRequest => ({ eventId, tables, parties, guests });
+
+/**
+ * Load an event's saved plan from the API.
+ * Works for an event this browser has never seen, too: the API keeps the guest list with the plan.
+ */
+export async function restorePlan(eventId: string): Promise<LoadedPlan | null> {
+  const known = loaded.get(eventId);
+  if (known) return known;
+  const event = getEvent(eventId);
+  if (event && !event.saved) return null;
+  const saved = await getSavedPlan(eventId, options());
+  if (!saved) {
+    if (event) saveEvent({ ...event, saved: undefined });
+    return null;
+  }
+  // The same version this browser saved: its own copy of the guest list is the right one.
+  const current = !!event && event.saved?.version === saved.version;
+  const base = current ? withRules(requestOf(event), eventId, event.rules) : saved.request;
+  if (!base) return null;
+  const result: LoadedPlan = {
+    request: base,
+    plan: { ...saved.plan, version: saved.version },
+    seconds: current ? event.saved?.seconds : undefined,
+  };
+  loaded.set(eventId, result);
+  if (!current) {
+    const info = event ?? { id: eventId, name: nameFromId(eventId), type: "Wedding", date: "", time: "", venue: "", city: "" };
+    saveEvent({
+      ...info,
+      request: listOnly(eventId, base),
+      saved: { version: saved.version, seated: saved.plan.stats.seated, at: saved.createdAt ? saved.createdAt * 1000 : Date.now() },
+    });
+  }
+  return result;
+}
+
+export interface Attempt {
+  request: SolveRequest;
+  result: JobResult;
+}
+
+/** Seat a guest list. Only a solved plan replaces the one people can see. */
+export async function seat(
+  event: StoredEvent,
+  list: SolveRequest,
+  build: (clean: SolveRequest) => SolveRequest | Promise<SolveRequest>,
+): Promise<Attempt> {
+  const started = performance.now();
+  const request = await build(withRules(list, event.id, event.rules));
+  const result = await solveAndWait(request, options());
+  if (result.status === "SOLVED" && result.plan) {
+    const seconds = (performance.now() - started) / 1000;
+    loaded.set(event.id, { request, plan: result.plan, seconds });
+    saveEvent({
+      ...(getEvent(event.id) ?? event),
+      request: list === demoWedding ? undefined : listOnly(event.id, list),
+      saved: { version: result.plan.version, seated: result.plan.stats.seated, at: Date.now(), seconds },
+      blocked: undefined,
+    });
+  }
+  return { request, result };
+}
+
+export async function latestVersion(eventId: string): Promise<number> {
+  return (await getSavedPlan(eventId, options()))?.version ?? 0;
+}
+
+export function errorText(e: unknown): string {
+  // fetch() rejects with a TypeError when the server can't be reached at all.
+  if (e instanceof TypeError) return "The seating service isn't answering. Check your connection, then try again.";
+  return e instanceof Error ? e.message : String(e);
+}

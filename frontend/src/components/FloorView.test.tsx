@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TableView } from "../lib/plan";
+import { planCsv } from "./DownloadDialog";
 import { FloorView } from "./FloorView";
 import { GuestFinder } from "./GuestFinder";
 import { TableDetail } from "./TableDetail";
@@ -11,7 +12,7 @@ const guest = (id: string, extra: Partial<TableView["guests"][number]> = {}) => 
   elderly: false,
   wheelchair: false,
   warmthPriority: false,
-  keepApart: false,
+  apartFrom: [],
   tentative: false,
   moved: false,
   isNew: false,
@@ -48,11 +49,25 @@ describe("FloorView", () => {
     expect(screen.getByTestId("table-T02").querySelectorAll(".seat-empty")).toHaveLength(10);
   });
 
-  it("marks guests who need warmth, guests who moved and the guest being looked for", () => {
+  it("marks guests who moved and the guest being looked for", () => {
     render(<FloorView tables={tables} highlightedGuest="A" />);
-    expect(screen.getByTestId("seat-A")).toHaveClass("seat--warm", "seat--found");
+    expect(screen.getByTestId("seat-A")).toHaveClass("seat--found");
     expect(screen.getByTestId("seat-B")).toHaveClass("seat--moved");
     expect(screen.getByTestId("seat-B")).not.toHaveClass("seat--found");
+  });
+
+  it("picks out the guests with one need and fades the rest", () => {
+    render(<FloorView tables={tables} focus="warm" />);
+    expect(screen.getByTestId("seat-A")).toHaveClass("seat--match");
+    expect(screen.getByTestId("seat-B")).toHaveClass("seat--faded");
+  });
+
+  it("can draw initials or an occupancy ring instead of dots", () => {
+    const { container, rerender } = render(<FloorView tables={tables} look="initials" />);
+    expect(screen.getByTestId("seat-A")).toHaveTextContent("GA");
+    rerender(<FloorView tables={tables} look="ring" />);
+    expect(container.querySelectorAll(".seat")).toHaveLength(0);
+    expect(container.querySelectorAll(".occupancy--taken")).toHaveLength(1);
   });
 
   it("draws one path per journey and skips tables that no longer exist", () => {
@@ -92,10 +107,9 @@ describe("FloorView", () => {
 });
 
 describe("TableDetail", () => {
-  it("groups guests by family and explains why each one sits here", () => {
+  it("lists each guest with their family and needs", () => {
     render(<TableDetail table={tables[0]} tableName={(id) => (id === "T02" ? "Table 2" : id)} />);
-    expect(screen.getByRole("heading", { name: "Rao family" })).toBeInTheDocument();
-    expect(screen.getByText("Elder, needs a warm seat")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Guest A Rao Elderly" })).toBeInTheDocument();
     expect(screen.getByText("Moved from Table 2")).toBeInTheDocument();
   });
 });
@@ -113,5 +127,12 @@ describe("GuestFinder", () => {
     render(<GuestFinder tables={tables} onFind={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Find a guest"), { target: { value: "zzz" } });
     expect(screen.getByText("No seated guest has that name.")).toBeInTheDocument();
+  });
+});
+
+describe("planCsv", () => {
+  it("writes one row per guest and can't be read as a formula", () => {
+    const csv = planCsv([{ ...tables[0], guests: [guest("A", { name: "=SUM(1)", partyName: "Rao, Pune", elderly: true })] }]);
+    expect(csv.split("\r\n")[1]).toBe(`Table 1,'=SUM(1),"Rao, Pune",yes,no,no,,yes`);
   });
 });

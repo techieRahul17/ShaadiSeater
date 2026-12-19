@@ -2,13 +2,11 @@ import type { Guest, Party, Plan, Problem, SolveRequest, Table } from "../api/ty
 
 export const WARM_TARGET = 7;
 
-/** Night blue at the door, plum mid-room, marigold at the fire. Also used for the legend scale. */
+/** Cool blue at the door, linen mid-room, amber at the fire. Also used for the legend scale. */
 export const HEAT_STOPS: readonly (readonly [warmth: number, rgb: readonly [number, number, number]])[] = [
-  [0, [27, 38, 89]],
-  [3, [69, 56, 124]],
-  [5, [142, 66, 118]],
-  [7, [212, 98, 66]],
-  [10, [248, 182, 64]],
+  [0, [185, 209, 238]],
+  [5, [241, 239, 234]],
+  [10, [242, 163, 58]],
 ];
 
 export function warmthColor(warmth: number): string {
@@ -26,11 +24,13 @@ export function warmthColor(warmth: number): string {
 export interface GuestChip {
   id: string;
   name: string;
+  partyId?: string;
   partyName?: string;
   elderly: boolean;
   wheelchair: boolean;
   warmthPriority: boolean;
-  keepApart: boolean;
+  /** Names of the guests this one must not share a table with. */
+  apartFrom: string[];
   tentative: boolean;
   moved: boolean;
   isNew: boolean;
@@ -62,7 +62,13 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
   const moved = new Map((plan?.moved ?? []).map((m) => [m.guestId, m.from]));
   const fresh = new Set(plan?.newlySeated ?? []);
   // The rule is mutual even when only one of the two guests lists it.
-  const apart = new Set(request.guests.flatMap((g) => (g.keepApart?.length ? [g.id, ...g.keepApart] : [])));
+  const apart = new Map<string, Set<string>>();
+  for (const g of request.guests) {
+    for (const other of g.keepApart ?? []) {
+      apart.set(g.id, (apart.get(g.id) ?? new Set()).add(other));
+      apart.set(other, (apart.get(other) ?? new Set()).add(g.id));
+    }
+  }
   const byTable = new Map<string, string[]>();
   for (const [gid, tid] of Object.entries(plan?.assignments ?? {})) {
     byTable.set(tid, [...(byTable.get(tid) ?? []), gid]);
@@ -81,11 +87,12 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
       return {
         id: gid,
         name: guestName(g, parties),
+        partyId: g.partyId ?? undefined,
         partyName: g.partyId ? parties.get(g.partyId)?.name : undefined,
         elderly: !!g.elderly,
         wheelchair: !!g.wheelchair,
         warmthPriority: !!g.warmthPriority,
-        keepApart: apart.has(gid),
+        apartFrom: [...(apart.get(gid) ?? [])].map((id) => guestName(guests.get(id) ?? { id }, parties)),
         tentative: g.rsvp === "pending" || g.rsvp === undefined,
         moved: moved.has(gid),
         isNew: fresh.has(gid),
@@ -95,7 +102,17 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
   }));
 }
 
+export type Need = "warm" | "wheelchair" | "apart" | "pending";
+
+export function hasNeed(g: GuestChip, need: Need): boolean {
+  if (need === "warm") return g.elderly || g.warmthPriority;
+  if (need === "wheelchair") return g.wheelchair;
+  if (need === "apart") return g.apartFrom.length > 0;
+  return g.tentative;
+}
+
 export interface ConstraintCheck {
+  need: Need;
   label: string;
   ok: number;
   total: number;
@@ -126,30 +143,19 @@ export function signatureChecks(request: SolveRequest, plan: Pick<Plan, "assignm
   let apartOk = 0;
   for (const p of pairs) {
     const [a, b] = p.split("|");
-    if (plan.assignments[a] !== plan.assignments[b]) apartOk += 1;
+    if (plan.assignments[a] && plan.assignments[b] && plan.assignments[a] !== plan.assignments[b]) apartOk += 1;
   }
 
   return [
-    { label: "Warm seats for those who need them", ok: warmOk.length, total: needWarm.length },
-    { label: "Wheelchair users at tables they can reach", ok: wheelOk.length, total: wheel.length },
-    { label: "Keep-apart pairs at different tables", ok: apartOk, total: pairs.size },
+    { need: "warm", label: "Warm seats", ok: warmOk.length, total: needWarm.length },
+    { need: "wheelchair", label: "Wheelchair access", ok: wheelOk.length, total: wheel.length },
+    { need: "apart", label: "Keep-apart pairs", ok: apartOk, total: pairs.size },
   ];
 }
 
-/** Build the re-solve request for a late RSVP: same event, new guests, keep the plan people already saw. */
-export function withLateGuests(
-  base: SolveRequest,
-  plan: Plan,
-  late: { parties?: Party[]; guests: Guest[] },
-): SolveRequest {
-  return {
-    ...base,
-    mode: "incremental",
-    baseVersion: plan.version,
-    parties: [...(base.parties ?? []), ...(late.parties ?? [])],
-    guests: [...base.guests, ...late.guests],
-    previousAssignments: plan.assignments,
-  };
+/** Re-solve the same event around the plan people have already seen. */
+export function repairing(request: SolveRequest, plan: Plan): SolveRequest {
+  return { ...request, mode: "incremental", baseVersion: plan.version, previousAssignments: plan.assignments };
 }
 
 export interface MoveGroup {
@@ -184,4 +190,37 @@ export function readableMessage(problem: Problem, request: SolveRequest): string
     /(?:\b(?:Family|[Tt]able) )?([\w-]+)/g,
     (whole: string, id: string) => names.get(id) ?? whole,
   );
+}
+
+export interface IndexEntry {
+  id: string;
+  name: string;
+  table: string;
+  /** Someone at the same table, shown when several guests share a name. */
+  companion?: string;
+}
+
+/** Everyone from A to Z with their table. Names found at several tables get a companion so nobody goes to the wrong table. */
+export function seatIndex(views: TableView[]): IndexEntry[] {
+  const key = (name: string) => name.toLocaleLowerCase();
+  const tables = new Map<string, Set<string>>();
+  for (const t of views) for (const g of t.guests) tables.set(key(g.name), (tables.get(key(g.name)) ?? new Set()).add(t.id));
+  return views
+    .flatMap((t) =>
+      t.guests.map((g) => {
+        const others = t.guests.filter((o) => key(o.name) !== key(g.name) && !o.name.startsWith("Guest of "));
+        const companion = others.find((o) => o.partyId && o.partyId === g.partyId) ?? others[0];
+        const repeated = tables.get(key(g.name))!.size > 1;
+        return { id: g.id, name: g.name, table: shortName(t.name), companion: repeated ? companion?.name.split(" ").slice(0, 2).join(" ") : undefined };
+      }),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name) || a.table.localeCompare(b.table, undefined, { numeric: true }));
+}
+
+/** "Table 31" is written as "31" where the context already says it is a table. */
+export const shortName = (tableName: string) => tableName.replace(/^Table /, "");
+
+/** The guest list part of a request with late guests added. */
+export function withGuests(base: SolveRequest, added: { parties?: Party[]; guests: Guest[] }): SolveRequest {
+  return { ...base, parties: [...(base.parties ?? []), ...(added.parties ?? [])], guests: [...base.guests, ...added.guests] };
 }
