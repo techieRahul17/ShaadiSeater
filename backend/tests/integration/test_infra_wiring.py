@@ -8,6 +8,7 @@ import pytest
 
 from asl_runner import load_definition
 from cfn import load_template
+from common import pricing
 
 
 @pytest.fixture(scope="module")
@@ -111,3 +112,11 @@ def test_no_secrets_in_infra_or_source():
                 if pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
                     offenders.append(str(path.relative_to(root)))
     assert offenders == []
+
+
+def test_cost_estimate_uses_the_real_memory_sizes(template):
+    default = template["Globals"]["Function"]["MemorySize"]
+    size = {n: r["Properties"].get("MemorySize", default) for n, r in template["Resources"].items() if r["Type"] == "AWS::Serverless::Function"}
+    assert size["RefineFunction"] == pricing.REFINE_MEMORY_MB
+    assert {size[f"{n}Function"] for n in ("Validate", "Feasibility", "Seed", "Finalize")} == {pricing.DEFAULT_MEMORY_MB}
+    assert {size[f"Api{n}Function"] for n in ("Solve", "Plan", "Latest")} == {pricing.API_MEMORY_MB}

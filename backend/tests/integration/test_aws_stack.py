@@ -285,6 +285,34 @@ def test_get_plan_reports_workflow_progress(aws, monkeypatch, schemas):
     jsonschema.validate(body, schemas["job-result"])
 
 
+def test_get_plan_reports_the_cost_of_a_finished_run(aws, monkeypatch, schemas, wedding):
+    from handlers import api
+
+    monkeypatch.setenv("STATE_MACHINE_ARN", "arn:aws:states:ap-south-1:123456789012:stateMachine:Solve")
+    result = run(load_definition(), wedding, _lambdas())
+    history = [
+        {"type": "TaskStateEntered", "timestamp": 100.0, "stateEnteredEventDetails": {"name": "ValidateInput"}},
+        {"type": "TaskStateExited", "timestamp": 100.4, "stateExitedEventDetails": {"name": "ValidateInput"}},
+    ]
+
+    class FakeSfn:
+        class exceptions:  # noqa: N801
+            class ExecutionDoesNotExist(Exception):
+                pass
+
+        def describe_execution(self, executionArn):  # noqa: N803
+            return {"status": "SUCCEEDED", "output": json.dumps(result), "input": json.dumps(wedding)}
+
+        def get_execution_history(self, **kw):
+            return {"events": history}
+
+    monkeypatch.setattr(api, "_sfn", lambda: FakeSfn())
+    body = json.loads(api.plan_handler({"pathParameters": {"jobId": "c" * 32}})["body"])
+    jsonschema.validate(body, schemas["job-result"])
+    by = {i["service"]: i for i in body["cost"]["items"]}
+    assert by["dynamodb"]["quantity"] > 5 and 0 < body["cost"]["usd"] < 0.01
+
+
 def test_get_plan_still_answers_when_the_history_cannot_be_read(aws, monkeypatch):
     from handlers import api
 

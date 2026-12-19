@@ -23,7 +23,8 @@ from urllib.parse import unquote
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from common.http import MAX_BODY_BYTES, cors_headers  # noqa: E402
-from common.plans_repo import InMemoryPlanRepository  # noqa: E402
+from common.plans_repo import InMemoryPlanRepository, written_bytes  # noqa: E402
+from common.pricing import from_progress  # noqa: E402
 from common.progress import LocalProgress  # noqa: E402
 from seating import run_pipeline  # noqa: E402
 
@@ -43,8 +44,9 @@ def _run_job(job_id: str, body: dict, progress: LocalProgress) -> None:
             "problems": [{"code": "INTERNAL_ERROR", "message": str(exc), "severity": "error"}],
             "warnings": [],
         }
+    cost = from_progress(progress.snapshot(), written_bytes(result, body))
     with JOBS_LOCK:
-        JOBS[job_id] = {"jobId": job_id, **result}
+        JOBS[job_id] = {"jobId": job_id, **result, "cost": cost}
 
 
 class Handler(BaseHTTPRequestHandler):

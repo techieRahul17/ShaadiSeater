@@ -13,7 +13,8 @@
     "plan": { "$ref": "#/$defs/plan" },
     "problems": { "type": "array", "items": { "$ref": "#/$defs/problem" } },
     "warnings": { "type": "array", "items": { "$ref": "#/$defs/problem" } },
-    "progress": { "$ref": "#/$defs/progress" }
+    "progress": { "$ref": "#/$defs/progress" },
+    "cost": { "$ref": "#/$defs/cost" }
   },
   "allOf": [
     {
@@ -26,6 +27,28 @@
     }
   ],
   "$defs": {
+    "cost": {
+      "description": "Optional and additive. What the finished run cost on AWS, estimated from what it used.",
+      "type": "object",
+      "required": ["usd", "region", "items"],
+      "properties": {
+        "usd": { "type": "number", "minimum": 0 },
+        "region": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["service", "quantity", "usd"],
+            "properties": {
+              "service": { "enum": ["step-functions", "lambda", "api-gateway", "dynamodb"] },
+              "quantity": { "type": "integer", "minimum": 0, "description": "State transitions, Lambda runs, requests or KB written." },
+              "gbSeconds": { "type": "number", "minimum": 0 },
+              "usd": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
     "progress": {
       "description": "Optional and additive: clients that ignore it keep working. Which workflow step is running, and how long each finished step took.",
       "type": "object",

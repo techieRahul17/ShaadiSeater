@@ -29,6 +29,14 @@ def _unpack(blob: Any) -> Any:
     return json.loads(zlib.decompress(bytes(raw)).decode("utf-8"))
 
 
+def written_bytes(result: dict, request: dict) -> int:
+    """How much saving this result wrote to the table. Nothing is saved without a plan, or in a dry run."""
+    plan = result.get("plan")
+    if result.get("status") != "SOLVED" or not plan or request.get("dryRun"):
+        return 0
+    return len(_pack(plan)) + len(_pack(request))
+
+
 class DynamoPlanRepository:
     def __init__(self, table_name: str, dynamodb_resource: Any = None):
         if dynamodb_resource is None:

@@ -1,7 +1,7 @@
 """HTTP API Lambdas behind API Gateway.
 
     POST /solve                  -> 202 {"jobId", "status": "RUNNING"}   starts the workflow
-    GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings", "progress"?}
+    GET  /plan/{jobId}           -> 200 {"status", "plan"?, "problems", "warnings", "progress"?, "cost"?}
     GET  /events/{eventId}/plan  -> 200 latest saved plan for the event (or 404)
 
 Contract: contract/*.schema.json
@@ -15,9 +15,9 @@ import re
 import uuid
 from functools import lru_cache
 
+from common import pricing, progress
 from common.http import parse_json_body, problem, respond
-from common.plans_repo import DynamoPlanRepository
-from common.progress import from_history
+from common.plans_repo import DynamoPlanRepository, written_bytes
 
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -39,8 +39,8 @@ def _execution_arn(job_id: str) -> str:
     return sm_arn.replace(":stateMachine:", ":execution:") + ":" + job_id
 
 
-def _progress(client, arn: str) -> dict | None:
-    """Which workflow step is running, from the execution history. Never fails the poll."""
+def _insights(client, arn: str, finished: bool, result: dict, request: str) -> dict:
+    """Progress, and the cost once finished, from the execution history. Never fails the poll."""
     try:
         events: list[dict] = []
         kwargs = {"executionArn": arn, "maxResults": 1000, "includeExecutionData": False}
@@ -50,9 +50,12 @@ def _progress(client, arn: str) -> dict | None:
             if not page.get("nextToken"):
                 break
             kwargs["nextToken"] = page["nextToken"]
-        return from_history(events)
+        out = {"progress": progress.from_history(events)}
+        if finished:
+            out["cost"] = pricing.from_history(events, written_bytes(result, json.loads(request or "{}")))
+        return out
     except Exception:  # missing permission, throttling: the plan matters more than the progress
-        return None
+        return {}
 
 
 def solve_handler(event: dict, context: object = None) -> dict:
@@ -97,9 +100,7 @@ def plan_handler(event: dict, context: object = None) -> dict:
             "problems": [{"code": "WORKFLOW_" + status, "message": f"The solve workflow ended with {status}", "severity": "error"}],
             "warnings": [],
         }
-    progress = _progress(client, arn)
-    if progress:
-        body["progress"] = progress
+    body.update(_insights(client, arn, status != "RUNNING", body, desc.get("input", "")))
     return respond(200, body)
 
 

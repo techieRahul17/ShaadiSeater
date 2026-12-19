@@ -85,6 +85,21 @@ Any response may also carry `progress`, which says how far the workflow has got.
 
 A step's `state` is `waiting`, `running`, `done`, `stopped` (it found a problem, so the workflow ended there), `skipped` or `failed`. `ms` is set once a step has finished. `searches` counts the parallel refine searches. The deployed API reads this from the Step Functions execution history, and the local server from the in-process pipeline; `source` says which.
 
+A finished job may also carry `cost`: an estimate in US dollars of what the run cost, as a total and per service. It is worked out from the execution history (states entered, how long each Lambda ran) and from the size of the saved plan, at on-demand prices for `ap-south-1`. It ignores the free tier and leaves out logs, tracing, storage and hosting. The local server returns what the same run would cost on AWS with its own timings.
+
+```json
+{
+  "usd": 0.000526,
+  "region": "ap-south-1",
+  "items": [
+    { "service": "step-functions", "quantity": 12, "usd": 0.000342 },
+    { "service": "lambda", "quantity": 14, "gbSeconds": 11.2, "usd": 0.000152 },
+    { "service": "api-gateway", "quantity": 6, "usd": 0.000021 },
+    { "service": "dynamodb", "quantity": 16, "usd": 0.000011 }
+  ]
+}
+```
+
 ## GET /events/{eventId}/plan
 
 Returns the latest saved plan as `{ "eventId", "version", "createdAt", "plan", "request" }`, or `404` if the event has none.
