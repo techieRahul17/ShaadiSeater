@@ -101,6 +101,32 @@ describe("seating plan", () => {
     expect(button("Add a late family")).toBeDisabled();
   });
 
+  it("compares a repair with planning from scratch, without saving the second plan", async () => {
+    solve.mockResolvedValueOnce(solved({ assignments: { G0001: "T33", G0002: "T01" } }));
+    await openDemo();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+    expect(screen.queryByRole("button", { name: "Compare with starting again" })).not.toBeInTheDocument();
+
+    solve.mockResolvedValueOnce(
+      solved({ mode: "incremental", version: 2, assignments: { G0001: "T33", G0002: "T01", G9001: "T33" }, newlySeated: ["G9001"] }),
+    );
+    fireEvent.click(button("Add a late family"));
+    await screen.findByText("1 more seated, only 0 moved.");
+
+    solve.mockResolvedValueOnce({ status: "CONFLICT" });
+    fireEvent.click(button("Compare with starting again"));
+    expect(await screen.findByText(/needs an update before it can compare/)).toBeInTheDocument();
+
+    solve.mockResolvedValueOnce(solved({ assignments: { G0001: "T02", G0002: "T03", G9001: "T33" } }));
+    fireEvent.click(button("Compare with starting again"));
+    expect(await screen.findByRole("heading", { name: "Repairing the plan spared 2 guests a move" })).toBeInTheDocument();
+    expect(solve.mock.calls[3][0]).toMatchObject({ mode: "full", dryRun: true, baseVersion: 0 });
+    expect(solve.mock.calls[3][0].previousAssignments).toBeUndefined();
+    expect(allEvents()[0].saved?.version).toBe(2);
+    expect(screen.getByText("2, with late changes")).toBeInTheDocument();
+  });
+
   it("brings the plan back after a reload", async () => {
     solve.mockResolvedValueOnce(solved());
     const page = await openDemo();

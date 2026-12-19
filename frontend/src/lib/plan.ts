@@ -158,6 +158,18 @@ export function repairing(request: SolveRequest, plan: Plan): SolveRequest {
   return { ...request, mode: "incremental", baseVersion: plan.version, previousAssignments: plan.assignments };
 }
 
+/** Where everyone sat before this plan's late changes, for the guests still on the list. */
+export function seatsBefore(plan: Plan): Record<string, string> {
+  const before = { ...plan.assignments };
+  for (const id of plan.newlySeated) delete before[id];
+  for (const { guestId, from } of plan.moved) before[guestId] = from;
+  return before;
+}
+
+/** How many of those guests sit at a different table in another plan. */
+export const countMoves = (before: Record<string, string>, plan: Pick<Plan, "assignments">) =>
+  Object.entries(before).filter(([id, table]) => plan.assignments[id] !== table).length;
+
 export interface MoveGroup {
   from: string;
   to: string;

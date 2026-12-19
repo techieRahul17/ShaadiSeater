@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan, SolveRequest } from "../api/types";
-import { moveGroups, readableMessage, repairing, seatIndex, signatureChecks, tableViews, warmthColor, withGuests } from "./plan";
+import { countMoves, moveGroups, readableMessage, repairing, seatIndex, seatsBefore, signatureChecks, tableViews, warmthColor, withGuests } from "./plan";
 
 const request: SolveRequest = {
   eventId: "e",
@@ -157,5 +157,17 @@ describe("readableMessage", () => {
       tableIds: ["T03"],
     };
     expect(readableMessage(problem, named)).toBe("Khanna family must sit at Table 3 (Ramesh Chacha, G11).");
+  });
+});
+
+describe("repair compared with starting again", () => {
+  it("rebuilds the seats people had before the late change", () => {
+    expect(seatsBefore(plan)).toEqual({ GRAN: "WARM", WC: "DOOR", U1: "WARM", U2: "WARM" });
+  });
+
+  it("counts everyone who would change table, and ignores the newcomers", () => {
+    const before = seatsBefore(plan);
+    expect(countMoves(before, plan)).toBe(1);
+    expect(countMoves(before, { assignments: { GRAN: "DOOR", WC: "WARM", U1: "WARM", U2: "DOOR", PLUS: "DOOR" } })).toBe(3);
   });
 });

@@ -36,6 +36,7 @@ Then, the night before, another family of six says yes. Planning again from scra
 
 - **Plans the whole room.** Seats every attending guest while respecting capacity, accessibility, families and keep-apart pairs.
 - **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
+- **Proves the repair was worth it.** After a late change, one click plans the same list from scratch without saving it, and shows how many guests each approach moves.
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
 - **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
@@ -52,6 +53,7 @@ Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 att
 | Guests who need warmth | 42 of 42 at a warm table away from the door |
 | Wheelchair users | 2 of 2 at an accessible table |
 | Late family of six | All six seated together, 9 of 388 existing guests moved |
+| The same late family, planned from scratch | 367 of 388 existing guests would have moved |
 | Impossible request | Refused, with both reasons listed |
 
 ![An impossible request is refused: 16 guests over capacity, and a keep-together family containing a keep-apart pair](assets/impossible-request.png)
@@ -108,9 +110,10 @@ Open <http://localhost:5173>, then:
 1. Open the demo wedding and select **Seat everyone**. Watch the workflow steps complete one by one.
 2. Select a table to see who sits there and what they need, or use **Find a guest** to look someone up.
 3. Select **Add a late family** and follow the arrows to see how few guests move.
-4. Select **Try an impossible list** to see why it is refused, and which step refused it.
-5. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
-6. Select **Download** to preview the printed sheets.
+4. Select **Compare with starting again** to see how many would have moved without the repair.
+5. Select **Try an impossible list** to see why it is refused, and which step refused it.
+6. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
+7. Select **Download** to preview the printed sheets.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
@@ -223,7 +226,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 156 backend tests and 76 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 158 backend tests and 79 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

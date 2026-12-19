@@ -5,6 +5,7 @@ import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
 import { HowItWorks } from "../components/HowItWorks";
+import { RepairComparison } from "../components/RepairComparison";
 import { QrDialog } from "../components/QrDialog";
 import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
 import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/StyleDialog";
@@ -313,6 +314,10 @@ export function PlanPage({ id }: { id: string }) {
           ]}
         />
       </Panel>
+
+      {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && (
+        <RepairComparison key={plan.version} current={current} />
+      )}
 
       <div className="split">
         <Panel

@@ -326,6 +326,17 @@ input[type="range"] { accent-color: var(--blue); }
 .wf__lanes i.is-done { background: var(--green); }
 .wf__lanes i.is-running { background: var(--blue); animation: wait 700ms ease-in-out infinite alternate; }
 
+/* ---- repair or start again ---- */
+.versus { display: grid; gap: 10px; }
+.versus__row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 12px; }
+.versus__row dt { font-weight: 700; }
+.versus__row dd { display: grid; grid-template-columns: minmax(0, 1fr) 190px; align-items: center; gap: 16px; }
+.versus__track { height: 20px; border-radius: 4px; background: #f0f2f4; overflow: hidden; }
+.versus__track i { display: block; min-width: 4px; height: 100%; border-radius: 4px; background: var(--green); animation: grow 700ms ease-out; }
+.versus__row--scratch .versus__track i { background: #c2410c; }
+.versus__n b { font-size: 18px; }
+@keyframes grow { from { width: 0; } }
+
 /* ---- QR code ---- */
 .qr { display: block; width: 100%; height: auto; }
 .qrshow { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; align-items: center; }
@@ -421,6 +432,7 @@ input[type="range"] { accent-color: var(--blue); }
   .wizard__foot .btn--primary { flex: 1 1 auto; white-space: normal; }
   .modal__body, .modal__in > footer { padding-left: 16px; padding-right: 16px; }
   .modal__in > header { padding-left: 16px; }
+  .versus__row, .versus__row dd { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .qrshow { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .qrshow__code { max-width: 260px; }
   .ticket__table { font-size: 80px; }

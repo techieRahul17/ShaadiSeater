@@ -7,6 +7,8 @@ export interface LoadedPlan {
   request: SolveRequest;
   plan: Plan;
   seconds?: number;
+  /** The same guest list planned from scratch, only to compare with. Never saved. */
+  scratch?: { plan: Plan; seconds: number };
 }
 
 // Plans already on this page, so moving between the plan and the print view doesn't load them again.
@@ -81,6 +83,24 @@ export async function seat(
     });
   }
   return { request, result };
+}
+
+/**
+ * Plan the same guest list from scratch, to see how many people a repair spared.
+ * Asking for version 1 again means even a server that doesn't know ``dryRun`` refuses to save it.
+ */
+export async function planFromScratch(current: LoadedPlan): Promise<void> {
+  const started = performance.now();
+  const { previousAssignments: _, ...list } = current.request;
+  const result = await solveAndWait({ ...list, mode: "full", baseVersion: 0, dryRun: true }, options());
+  if (result.status !== "SOLVED" || !result.plan) {
+    throw new Error(
+      result.status === "CONFLICT"
+        ? "The seating service needs an update before it can compare plans. Your plan hasn't changed."
+        : "No plan from scratch came back. Your plan hasn't changed. Try again.",
+    );
+  }
+  current.scratch = { plan: result.plan, seconds: (performance.now() - started) / 1000 };
 }
 
 export async function latestVersion(eventId: string): Promise<number> {

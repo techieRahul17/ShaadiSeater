@@ -53,6 +53,8 @@ export interface SolveRequest {
   guests: Guest[];
   previousAssignments?: Record<string, string> | null;
   options?: SolveOptions;
+  /** Solve and return the plan, but save nothing. */
+  dryRun?: boolean;
 }
 
 export interface Problem {
