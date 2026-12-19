@@ -429,6 +429,49 @@ describe("guest QR code", () => {
     expect(await screen.findByRole("heading", { name: /Find your seat/ })).toBeInTheDocument();
   });
 
+  it("opens a family's WhatsApp link on their own seats, and lets a guest pass the page on", async () => {
+    const families = { ...hall, parties: [{ id: "P1", name: "Rao family (bride's side)" }], guests: hall.guests.map((g) => (g.id === "C" ? g : { ...g, partyId: "P1" })) };
+    saved.mockResolvedValue({ ...seated(), request: families });
+    render(<App />);
+    await visit(`#/events/${id}/seat?family=P1`);
+    expect(await screen.findByRole("heading", { name: "Rao family" })).toBeInTheDocument();
+    expect(screen.getByText(/all together at table 1/)).toBeInTheDocument();
+    expect(screen.queryByText("Zo\u00eb Das")).not.toBeInTheDocument();
+    fireEvent.click(button(/Ravi Rao/));
+    expect(screen.getByText("Welcome, Ravi")).toBeInTheDocument();
+    const share = screen.getByRole("link", { name: "Share with family and friends" }).getAttribute("href")!;
+    expect(new URL(share).searchParams.get("text")).toContain("I'm at table 1");
+    fireEvent.click(button("See the whole family"));
+    expect(screen.getByRole("heading", { name: "Rao family" })).toBeInTheDocument();
+
+    await visit(`#/events/${id}/seat?guest=C`);
+    expect(await screen.findByText("Welcome, Zo\u00eb")).toBeInTheDocument();
+    await visit(`#/events/${id}/seat?guest=GONE`);
+    expect(await screen.findByText(/no longer has a seat/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Find your seat/)).toBeInTheDocument();
+  });
+
+  it("sends each family its own link on WhatsApp and keeps count", async () => {
+    solve.mockResolvedValueOnce(solved());
+    await openDemo();
+    expect(button("WhatsApp")).toBeDisabled();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+    fireEvent.click(button("WhatsApp"));
+    const dialog = screen.getByRole("dialog", { name: "Share on WhatsApp" });
+    const send = within(dialog).getByRole("link", { name: "Send to Sharma family on WhatsApp" });
+    const text = new URL(send.getAttribute("href")!).searchParams.get("text")!;
+    expect(text).toContain(`#/events/${allEvents()[0].id}/seat?family=P001`);
+    fireEvent.click(send);
+    expect(within(dialog).getByText(/of 1 opened/)).toHaveTextContent("1 of 1 opened");
+    expect(within(dialog).getByRole("link", { name: "Send again to Sharma family on WhatsApp" })).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText("Find a family or guest"), { target: { value: "ramprasad" } });
+    expect(within(dialog).getByRole("link", { name: "Send to Dadaji Ramprasad Sharma on WhatsApp" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Only those left" }));
+    expect(within(dialog).queryByRole("link", { name: /Send again/ })).not.toBeInTheDocument();
+  });
+
   it("shows the code on the plan page once there is a plan, and prints it as a poster", async () => {
     solve.mockResolvedValueOnce(solved());
     await openDemo();

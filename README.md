@@ -42,6 +42,7 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
 - **Shows the cloud at work.** While a plan is made, the page follows the Step Functions workflow live: each step, how long it took, and the parallel searches finishing one by one. A refused list shows the exact step that stopped it.
 - **Lets guests find their own seat.** One QR code, on screen or on a printed poster. A guest scans it, types their name and sees their table, who sits with them and where it is in the hall. No app, and the code never changes after a late RSVP.
+- **Shares seats on WhatsApp.** Every family gets its own message and a link that opens straight on its seats. After a late change, the families with a new table come first and their message says so. The app never asks for phone numbers.
 - **Prints the result.** An A3 seating chart, an A to Z list, a card for each table and a QR poster for the entrance, plus a spreadsheet for the caterers.
 - **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
 
@@ -112,8 +113,9 @@ Open <http://localhost:5173>, then:
 3. Select **Add a late family** and follow the arrows to see how few guests move.
 4. Select **Compare with starting again** to see how many would have moved without the repair.
 5. Select **Try an impossible list** to see why it is refused, and which step refused it.
-6. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
-7. Select **Download** to preview the printed sheets.
+6. Select **WhatsApp** to see each family's message. The families that moved are first.
+7. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
+8. Select **Download** to preview the printed sheets.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. It keeps plans in memory, so they are lost when it stops.
 
@@ -223,10 +225,10 @@ npm test
 |---|---|
 | Backend unit tests | Validation, feasibility, cost, search, verification and the edge cases of each |
 | Backend integration tests | The 400-guest demo end to end, DynamoDB versioning against a mocked AWS, and the real Step Functions definition run locally against the real Lambda handlers |
-| Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests and printing |
+| Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 158 backend tests and 79 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 158 backend tests and 89 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

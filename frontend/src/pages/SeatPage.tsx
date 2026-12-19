@@ -3,6 +3,8 @@ import { FloorView } from "../components/FloorView";
 import { Flash, Icon, Mark } from "../components/ui";
 import { formatDate, getEvent, nameFromId, placeOf } from "../lib/events";
 import { type GuestChip, type TableView, shortName, tableViews } from "../lib/plan";
+import { go, links } from "../lib/route";
+import { guestMessage, politeName, whatsappUrl } from "../lib/share";
 import { type LoadedPlan, errorText, loadedPlan, restorePlan } from "../lib/plans";
 
 const MAX_RESULTS = 8;
@@ -20,12 +22,17 @@ interface Found {
   table: TableView;
 }
 
-/** What a guest sees after scanning the QR code: type a name, see the table. */
-export function SeatPage({ id }: { id: string }) {
+/**
+ * What a guest sees after scanning the QR code: type a name, see the table.
+ * A personal link from WhatsApp (?guest= or ?family=) skips the typing.
+ */
+export function SeatPage({ id, params }: { id: string; params: URLSearchParams }) {
+  const forGuest = params.get("guest");
+  const forFamily = params.get("family");
   const [current, setCurrent] = useState<LoadedPlan | null | undefined>(() => loadedPlan(id));
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<Found | null>(null);
+  const [picked, setFound] = useState<Found | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   function load() {
@@ -41,18 +48,23 @@ export function SeatPage({ id }: { id: string }) {
     if (current === undefined) load();
   }, [id]);
 
+  const views = useMemo(() => (current ? tableViews(current.request, current.plan) : []), [current]);
+  const seats = useMemo(() => views.flatMap((table) => table.guests.map((guest): Found => ({ guest, table }))), [views]);
+  const family = useMemo(() => (forFamily ? seats.filter((s) => s.guest.partyId === forFamily) : []), [seats, forFamily]);
+  const found = picked ?? (forGuest ? seats.find((s) => s.guest.id === forGuest) : family.length === 1 ? family[0] : undefined);
+  const expired = (forGuest || forFamily) && !found && family.length === 0;
+
   useEffect(() => {
     if (found) heading.current?.focus();
   }, [found]);
 
-  const views = useMemo(() => (current ? tableViews(current.request, current.plan) : []), [current]);
   const needle = fold(query.trim());
   const matches = useMemo(
     () =>
       needle.length < 2
         ? []
-        : views.flatMap((table) => table.guests.filter((g) => fold(g.name).includes(needle)).map((guest) => ({ guest, table }))),
-    [views, needle],
+        : seats.filter((s) => fold(s.guest.name).includes(needle)),
+    [seats, needle],
   );
 
   const event = getEvent(id);
@@ -127,16 +139,60 @@ export function SeatPage({ id }: { id: string }) {
           </div>
         )}
 
-        <button
-          type="button"
-          className="btn guest__again"
-          onClick={() => {
-            setFound(null);
-            setQuery("");
-          }}
-        >
-          <Icon name="search" /> Not you? Search again
-        </button>
+        <div className="guest__acts">
+          <a
+            className="btn btn--whatsapp"
+            href={whatsappUrl(guestMessage(name, id, shortName(table.name)))}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Icon name="whatsapp" /> Share with family and friends
+          </a>
+          {family.length > 1 && (
+            <button type="button" className="btn" onClick={() => setFound(null)}>
+              See the whole family
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setFound(null);
+              setQuery("");
+              if (forGuest || forFamily) go(links.seat(id));
+            }}
+          >
+            <Icon name="search" /> Not you? Search again
+          </button>
+        </div>
+      </>
+    );
+  } else if (family.length > 0) {
+    const tables = new Set(family.map((s) => s.table.id)).size;
+    body = (
+      <>
+        <section className="guest__card" aria-labelledby="family-title">
+          <h2 id="family-title">{politeName(family[0].guest.partyName ?? "Your family")}</h2>
+          <p className="mut">
+            {tables === 1 ? `You are all together at table ${shortName(family[0].table.name)}.` : `You are at ${tables} tables.`} Select a name to see the
+            seat in the hall.
+          </p>
+          <ul className="guest__results">
+            {family.map((s) => (
+              <li key={s.guest.id}>
+                <button type="button" onClick={() => setFound(s)}>
+                  <b>{s.guest.name}</b>
+                  <span className="guest__pill">{shortName(s.table.name)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <div className="guest__acts">
+          <a className="btn" href={links.seat(id)}>
+            <Icon name="search" /> Find someone else
+          </a>
+        </div>
       </>
     );
   } else {
@@ -149,6 +205,7 @@ export function SeatPage({ id }: { id: string }) {
           if (matches.length === 1) setFound(matches[0]);
         }}
       >
+        {expired && <p className="guest__note">This link is for someone who no longer has a seat. Search for your name, or ask the hosts.</p>}
         <label htmlFor="guest-name">
           <h2>Find your seat</h2>
           <span className="mut">Type your first or last name.</span>

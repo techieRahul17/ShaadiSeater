@@ -35,7 +35,7 @@ export default function App() {
     case "plan":
       return <PlanPage key={route.id} id={route.id} />;
     case "seat":
-      return <SeatPage key={route.id} id={route.id} />;
+      return <SeatPage key={`${route.id}?${route.params}`} id={route.id} params={route.params} />;
     case "print":
       return <PrintPage key={route.id} id={route.id} params={route.params} />;
     default:

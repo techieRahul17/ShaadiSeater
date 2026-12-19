@@ -68,6 +68,8 @@ main { display: flex; flex-direction: column; gap: 20px; padding-top: 16px; padd
 .btn--danger:hover { background: #a10d0d; border-color: #a10d0d; color: white; }
 .btn--quiet { border-color: transparent; padding: 0 14px; background: none; }
 .btn--quiet:hover { border-color: transparent; }
+.btn--whatsapp { border-color: #0b7a4b; color: #0b7a4b; }
+.btn--whatsapp:hover { border-color: #075535; background: #eefaf4; color: #075535; }
 .btn--white { border-color: white; background: transparent; color: white; }
 .btn--white:hover { border-color: white; background: rgb(255 255 255 / 16%); color: white; }
 .btn:disabled { border-color: var(--line); background: white; color: #7d8794; cursor: not-allowed; }
@@ -344,6 +346,19 @@ input[type="range"] { accent-color: var(--blue); }
 .qrshow__text { display: grid; gap: 16px; }
 .qrshow__url code { display: block; padding: 8px 10px; border-radius: 8px; background: #f4f5f7; overflow-wrap: anywhere; }
 
+/* ---- WhatsApp ---- */
+.share__tools { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 20px; }
+.share__tools .finder { flex: 1 1 240px; }
+.share__left { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.share__count { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: auto; color: var(--text-2); }
+.share { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.share li { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.share li:last-child { border-bottom: 0; }
+.share__who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.share__who .mut { display: block; }
+.share .btn { min-width: 104px; padding: 0 14px; }
+.share .is-done .btn { border-color: var(--line-2); color: var(--text-2); }
+
 /* ---- guest page (what the QR code opens) ---- */
 .guest { min-height: 100vh; background: #f4f5f7; }
 .guest__top { display: flex; justify-content: center; background: var(--nav); }
@@ -372,7 +387,7 @@ input[type="range"] { accent-color: var(--blue); }
 @keyframes beacon { from { stroke-opacity: 1; } to { stroke-opacity: 0.35; } }
 .guest__mates { columns: 2; column-gap: 16px; }
 .guest__mates li { padding: 3px 0; break-inside: avoid; }
-.guest__again { align-self: center; }
+.guest__acts { display: grid; justify-items: center; gap: 10px; }
 .ticket { display: grid; justify-items: center; gap: 4px; padding: 24px 20px 22px; border-radius: 20px; background: linear-gradient(150deg, var(--blue), var(--blue-dark)); color: white; text-align: center; animation: arrive 360ms ease-out; }
 .ticket h2 { display: grid; outline: none; }
 .ticket__hello { font-size: 16px; font-weight: 600; opacity: 0.9; }

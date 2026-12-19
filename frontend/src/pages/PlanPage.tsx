@@ -7,6 +7,7 @@ import { GuestFinder } from "../components/GuestFinder";
 import { HowItWorks } from "../components/HowItWorks";
 import { RepairComparison } from "../components/RepairComparison";
 import { QrDialog } from "../components/QrDialog";
+import { ShareDialog } from "../components/ShareDialog";
 import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
 import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/StyleDialog";
 import { TableDetail } from "../components/TableDetail";
@@ -51,7 +52,7 @@ export function PlanPage({ id }: { id: string }) {
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | "share" | null>(null);
 
   const current = loadedPlan(id);
   const plan = current?.plan ?? null;
@@ -267,6 +268,9 @@ export function PlanPage({ id }: { id: string }) {
             <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("qr")}>
               <Icon name="qr" /> Guest QR code
             </button>
+            <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("share")}>
+              <Icon name="whatsapp" /> WhatsApp
+            </button>
             <button type="button" className="btn" disabled={working || !plan} onClick={() => setDialog("download")}>
               <Icon name="download" /> Download
             </button>
@@ -479,6 +483,7 @@ export function PlanPage({ id }: { id: string }) {
       {dialog === "download" && plan && <DownloadDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
+      {dialog === "share" && plan && <ShareDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
       {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}
     </Shell>
   );
