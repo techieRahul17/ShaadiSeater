@@ -7,7 +7,7 @@ the cloud and local paths run exactly the same code.
 
 Workflow state shape (camelCase, it's what Step Functions passes around):
 
-    {"ok", "status", "meta": {"eventId","mode","baseVersion"}, "request",
+    {"ok", "status", "meta": {"eventId","mode","baseVersion","dryRun"}, "request",
      "problems", "warnings", "seedAssignments", "tries", "candidates"}
 
 ``request`` and every set of assignments are packed (see ``packing.py``), so
@@ -56,6 +56,7 @@ def validate(raw: Any, previous_loader: PreviousLoader | None = None) -> dict:
         "eventId": raw.get("eventId") if isinstance(raw, dict) else None,
         "mode": event.mode if event else None,
         "baseVersion": event.base_version if event else None,
+        "dryRun": event.dry_run if event else False,
     }
     if event is None:
         return {"ok": False, "status": STATUS_INVALID, "meta": meta, "problems": _dicts(errors), "warnings": _dicts(warnings)}
@@ -121,7 +122,7 @@ def refine_try(item: dict) -> dict:
 
 # ---------------------------------------------------------------- step 5
 def finalize(state: dict, saver: Saver | None = None, now: Callable[[], float] = time.time) -> dict:
-    """Verify every candidate, keep the best valid one (seed plan as fallback), save it."""
+    """Verify every candidate, keep the best valid one (seed plan as fallback), save it unless it is a dry run."""
     event = _event(state)
     candidates = list(state.get("candidates") or [])
     candidates.append({"seed": None, "assignments": state["seedAssignments"], "cost": float("inf"), "iterations": 0})
@@ -152,7 +153,7 @@ def finalize(state: dict, saver: Saver | None = None, now: Callable[[], float] =
         warnings.append(warning("CANDIDATES_REJECTED", f"{rejected} refined candidate(s) failed verification and were dropped").to_dict())
 
     version = meta["baseVersion"] + 1
-    if saver is not None:
+    if saver is not None and not meta.get("dryRun"):
         try:
             version = saver(meta["eventId"], meta["baseVersion"], plan, unpack(state["request"]))
         except VersionConflict as exc:

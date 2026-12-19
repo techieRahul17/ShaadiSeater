@@ -108,6 +108,15 @@ def test_state_machine_solves_saves_and_resolves(aws, wedding, late_family, sche
     stale = run(load_definition(), resolve, _lambdas())
     assert stale["status"] == "CONFLICT"
 
+    # Planning from scratch, only to compare: far more people move, and v2 stays the saved plan.
+    scratch = {**resolve, "mode": "full", "baseVersion": 0, "dryRun": True}
+    jsonschema.validate(scratch, schemas["solve-request"])
+    again = run(load_definition(), scratch, _lambdas())
+    before = out["plan"]["assignments"]
+    moved = sum(again["plan"]["assignments"][g] != t for g, t in before.items())
+    assert again["status"] == "SOLVED" and moved > 10 * out2["plan"]["stats"]["churn"]
+    assert DynamoPlanRepository(TABLE).latest("demo-wedding")["version"] == 2
+
 
 def test_largest_event_fits_between_the_steps(aws):
     """2,000 guests and eight searches: the runner fails any state over the 256 KB Step Functions limit."""

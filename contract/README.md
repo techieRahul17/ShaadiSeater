@@ -41,6 +41,7 @@ Only `eventId`, `tables` and `guests` are required.
 | `guests[].name` | Leave empty for an unnamed plus-one. The seat is held, and keep-apart rules on it are ignored. |
 | `guests[].keepApart` | Guest ids. Listing the rule on one side is enough. |
 | `guests[].locked`, `guests[].tableId` | Together, pin a guest to a table. |
+| `dryRun` | `true` solves and returns a plan but saves nothing, so `version` is only the number it would have had. Used to compare a repair with planning from scratch. |
 | `previousAssignments` | Incremental mode only. Maps guest id to table id. If omitted, the guests' `tableId` values are used, then the saved plan at `baseVersion`. |
 
 | Response | When |

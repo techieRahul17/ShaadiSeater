@@ -305,6 +305,10 @@ def parse_request(raw: Any, previous_loader: PreviousLoader | None = None) -> tu
         problems.append(error("INVALID_REQUEST", "baseVersion must be a whole number >= 0"))
         base_version = 0
 
+    dry_run = raw.get("dryRun", False)
+    if not isinstance(dry_run, bool):
+        problems.append(error("INVALID_REQUEST", "dryRun must be true or false"))
+
     raw_tables, raw_guests = raw.get("tables", []), raw.get("guests", [])
     if isinstance(raw_guests, list) and len(raw_guests) > MAX_GUESTS:
         return None, [error("TOO_LARGE", f"At most {MAX_GUESTS} guests per request (got {len(raw_guests)})")], []
@@ -353,6 +357,7 @@ def parse_request(raw: Any, previous_loader: PreviousLoader | None = None) -> tu
         declined=declined,
         previous=previous,
         options=options,
+        dry_run=dry_run,
     )
     return event, [], warnings
 

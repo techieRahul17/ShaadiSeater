@@ -107,6 +107,18 @@ def test_finalize_saves_and_returns_new_version():
     assert out["version"] == 1 and repo.latest("test-event")["plan"]["assignments"] == out["plan"]["assignments"]
 
 
+def test_dry_run_returns_a_plan_but_saves_nothing():
+    repo = InMemoryPlanRepository()
+    out = run_pipeline({**small(), "dryRun": True}, saver=repo.save)
+    assert out["status"] == "SOLVED" and out["plan"]["assignments"]
+    assert repo.latest("test-event") is None
+
+
+def test_dry_run_must_be_a_boolean():
+    out = run_pipeline({**small(), "dryRun": "yes"})
+    assert out["status"] == "INVALID" and "dryRun" in out["problems"][0]["message"]
+
+
 # ------------------------------------------------------------------ whole pipeline, small inputs
 def test_pipeline_flags_cold_guests_but_never_fails():
     r = req([tbl("WARM", 1, warmth=10), tbl("COLD", 4, warmth=1)], [gst("E1", elderly=True), gst("E2", elderly=True)])

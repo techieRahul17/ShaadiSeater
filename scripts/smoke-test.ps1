@@ -3,7 +3,7 @@
 #   . .\scripts\aws-env.ps1
 #   .\scripts\smoke-test.ps1
 #
-# Checks: 400-guest solve, late-RSVP re-solve, impossible request, bad request, latest-plan read.
+# Checks: 400-guest solve, late-RSVP re-solve, impossible request, dry run, bad request, latest-plan read.
 # It uses a fresh eventId each run, so it never clashes with the demo's saved plans.
 
 param([string]$ApiUrl = "")
@@ -73,13 +73,23 @@ Check ($bad.status -eq "INFEASIBLE") "status INFEASIBLE"
 $codes = @($bad.problems | ForEach-Object { $_.code }) -join ","
 Check ($codes -match "OVER_CAPACITY" -and $codes -match "KEEP_APART_IN_FAMILY") "both reasons reported ($codes)"
 
-Write-Host "`n5. Bad request and latest plan"
+Write-Host "`n5. Compare the repair with planning from scratch"
+$again = $resolve | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+$again.mode = "full"
+$again.baseVersion = 0
+$again | Add-Member -NotePropertyName dryRun -NotePropertyValue $true
+$fresh = Solve $again
+Check ($fresh.status -eq "SOLVED") "a dry run returns a plan"
+$moved = @($first.plan.assignments.PSObject.Properties | Where-Object { $fresh.plan.assignments.($_.Name) -ne $_.Value }).Count
+Check ($moved -gt $second.plan.stats.churn) "from scratch $moved guests would move, the repair moved $($second.plan.stats.churn)"
+
+Write-Host "`n6. Bad request and latest plan"
 try {
     Invoke-RestMethod -Method Post -Uri "$ApiUrl/solve" -ContentType "application/json" -Body '{"tables":[]}' | Out-Null
     Check $false "missing eventId returns 400"
 } catch { Check ($_.Exception.Response.StatusCode.value__ -eq 400) "missing eventId returns 400" }
 $latest = Invoke-RestMethod "$ApiUrl/events/$eventId/plan"
-Check ($latest.version -eq 2) "GET /events/{eventId}/plan returns version 2"
+Check ($latest.version -eq 2) "GET /events/{eventId}/plan returns version 2 (the dry run saved nothing)"
 
 Write-Host ""
 if ($failures -eq 0) { Write-Host "ALL CHECKS PASSED" -ForegroundColor Green }

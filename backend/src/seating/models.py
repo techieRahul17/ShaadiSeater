@@ -88,6 +88,7 @@ class Event:
     declined: tuple[str, ...] = ()  # ids of guests who said no
     previous: dict[str, str] | None = None  # guest id -> table id of the plan being repaired
     options: Options = field(default_factory=Options)
+    dry_run: bool = False  # solve and report, but never save
 
     @property
     def total_seats(self) -> int:

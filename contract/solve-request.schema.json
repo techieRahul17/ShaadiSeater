@@ -18,6 +18,7 @@
       "additionalProperties": { "type": "string" },
       "description": "guestId -> tableId of the plan to repair (incremental mode). If omitted, guests' tableId fields or the saved plan at baseVersion are used."
     },
+    "dryRun": { "type": "boolean", "default": false, "description": "Solve and return the plan, but save nothing." },
     "options": { "$ref": "#/$defs/options" }
   },
   "$defs": {
