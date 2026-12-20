@@ -1,4 +1,5 @@
 import type { AssistantAction, AssistantQuestion, Guest, Party, Plan, SolveRequest } from "../api/types";
+import { MEAL_LABELS } from "./meals";
 import { WARM_TARGET, guestName, readableMessage, shortName } from "./plan";
 import type { Attempt, LoadedPlan } from "./plans";
 
@@ -16,6 +17,7 @@ export function questionFor(message: string, history: AssistantQuestion["history
         g.elderly && "elderly",
         g.warmthPriority && "asked for a warm seat",
         g.wheelchair && "wheelchair",
+        g.meal && `eats ${MEAL_LABELS[g.meal]}`,
         g.locked && "pinned to this table",
       ].filter((n): n is string => !!n);
       const apartFrom = [...(apart.get(g.id) ?? [])];

@@ -1,5 +1,5 @@
 import { ApiError, sendReplies, waitForJob } from "../api/client";
-import type { Guest } from "../api/types";
+import type { Guest, Meal } from "../api/types";
 import { type LoadedPlan, options } from "./plans";
 import { guestName } from "./plan";
 
@@ -14,10 +14,10 @@ const MAX_TRIES = 10;
  * Send one family's answers and wait until the seating has been updated.
  * When somebody else saves in the same second, the server works from their plan on the next try.
  */
-export async function reply(eventId: string, replies: Record<string, Reply>): Promise<void> {
+export async function reply(eventId: string, replies: Record<string, Reply>, meals: Record<string, Meal> = {}): Promise<void> {
   const opts = options();
   for (let attempt = 1; ; attempt++) {
-    const jobId = await sendReplies(eventId, replies, opts);
+    const jobId = await sendReplies(eventId, { replies, ...(Object.keys(meals).length ? { meals } : {}) }, opts);
     if (!jobId) return; // Already answered the same way.
     const { status } = await waitForJob(jobId, opts);
     if (status === "SOLVED") return;

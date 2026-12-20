@@ -517,11 +517,14 @@ describe("guest QR code", () => {
     fireEvent.click(button("All of us are coming"));
     fireEvent.click(within(screen.getByRole("group", { name: "Ravi Rao" })).getByRole("radio", { name: "Not coming" }));
 
+    expect(screen.queryByRole("radiogroup", { name: "Meal for Ravi Rao" })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Meal for Asha Rao" })).getByRole("radio", { name: "Jain" }));
+
     const answered = families.guests.map((g) => (g.id === "A" ? { ...g, rsvp: "yes" as const, replied: true } : g.id === "B" ? { ...g, rsvp: "no" as const, replied: true } : g));
     saved.mockResolvedValue({ version: 4, plan: plan({ version: 4, assignments: { A: "T1", C: "T2" } }), request: { ...families, guests: answered } });
     fireEvent.click(button("Send reply"));
     expect(await screen.findByText("Thank you, the hosts have your reply.")).toBeInTheDocument();
-    expect(send).toHaveBeenCalledWith(id, { A: "yes", B: "no" }, expect.anything());
+    expect(send).toHaveBeenCalledWith(id, { replies: { A: "yes", B: "no" }, meals: { A: "jain" } }, expect.anything());
     expect(screen.getByText("1 coming, 1 not coming.")).toBeInTheDocument();
     expect(screen.getByText("Welcome, Asha")).toBeInTheDocument();
 

@@ -1,6 +1,7 @@
 // Mirrors contract/*.schema.json (contract v1.0). Change only with the whole team.
 
 export type Rsvp = "yes" | "pending" | "no";
+export type Meal = "veg" | "jain" | "nonveg";
 export type Mode = "full" | "incremental";
 export type JobStatus = "RUNNING" | "SOLVED" | "INVALID" | "INFEASIBLE" | "CONFLICT" | "FAILED";
 
@@ -33,6 +34,8 @@ export interface Guest {
   rsvp?: Rsvp;
   locked?: boolean;
   tableId?: string | null;
+  /** For the caterers. Never affects the seating. */
+  meal?: Meal | null;
   /** They answered for themselves, through their own link. */
   replied?: boolean;
 }

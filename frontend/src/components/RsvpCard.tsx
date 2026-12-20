@@ -1,12 +1,16 @@
 import { useState } from "react";
+import type { Meal } from "../api/types";
+import { MEALS, MEAL_LABELS } from "../lib/meals";
 import { errorText } from "../lib/plans";
 import { type Reply, reply } from "../lib/replies";
+import { MealMark } from "./Meals";
 import { Alert, Icon } from "./ui";
 
 export interface Invited {
   id: string;
   name: string;
   reply?: Reply;
+  meal?: Meal;
 }
 
 interface Props {
@@ -26,12 +30,17 @@ export function RsvpCard({ eventId, people, onSaved }: Props) {
   const waiting = people.some((p) => !p.reply);
   const [open, setOpen] = useState(waiting);
   const [chosen, setChosen] = useState<Record<string, Reply>>({});
+  const [meals, setMeals] = useState<Record<string, Meal>>({});
   const [busy, setBusy] = useState(false);
   const [thanks, setThanks] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const answer = (p: Invited) => chosen[p.id] ?? p.reply;
-  const changed = people.filter((p) => answer(p) && answer(p) !== p.reply);
+  const mealOf = (p: Invited) => meals[p.id] ?? p.meal;
+  const eating = people.filter((p) => answer(p) === "yes");
+  const answered = people.filter((p) => answer(p) && answer(p) !== p.reply);
+  const ordered = eating.filter((p) => mealOf(p) && mealOf(p) !== p.meal);
+  const unchanged = answered.length + ordered.length === 0;
   const coming = people.filter((p) => p.reply === "yes").length;
   const alone = people.length === 1;
 
@@ -39,9 +48,14 @@ export function RsvpCard({ eventId, people, onSaved }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await reply(eventId, Object.fromEntries(changed.map((p) => [p.id, answer(p)!])));
+      await reply(
+        eventId,
+        Object.fromEntries(answered.map((p) => [p.id, answer(p)!])),
+        Object.fromEntries(ordered.map((p) => [p.id, mealOf(p)!])),
+      );
       await onSaved();
       setChosen({});
+      setMeals({});
       setThanks(true);
       setOpen(false);
     } catch (e) {
@@ -108,15 +122,34 @@ export function RsvpCard({ eventId, people, onSaved }: Props) {
               </label>
             ))}
           </div>
+          {answer(p) === "yes" && (
+            <div className="rsvp__meals" role="radiogroup" aria-label={`Meal for ${p.name}`}>
+              {MEALS.map((m) => (
+                <label key={m} className="rsvp__answer rsvp__meal">
+                  <input type="radio" name={`meal-${p.id}`} checked={mealOf(p) === m} onChange={() => setMeals((c) => ({ ...c, [p.id]: m }))} />
+                  <MealMark meal={m} quiet /> {MEAL_LABELS[m]}
+                </label>
+              ))}
+            </div>
+          )}
         </fieldset>
       ))}
+      {eating.length > 1 && (
+        <div className="rsvp__all">
+          {MEALS.map((m) => (
+            <button key={m} type="button" className="chip" disabled={busy} onClick={() => setMeals(Object.fromEntries(eating.map((p) => [p.id, m])))}>
+              {MEAL_LABELS[m]} for all of us
+            </button>
+          ))}
+        </div>
+      )}
       {error && (
         <Alert tone="error" title="Your reply wasn't saved">
           <p>{error}</p>
         </Alert>
       )}
       <div className="rsvp__send">
-        <button type="submit" className="btn btn--primary" disabled={busy || changed.length === 0}>
+        <button type="submit" className="btn btn--primary" disabled={busy || unchanged}>
           {busy && <span className="spin" aria-hidden="true" />}
           {busy ? "Updating the seating" : "Send reply"}
         </button>
@@ -127,6 +160,7 @@ export function RsvpCard({ eventId, people, onSaved }: Props) {
             disabled={busy}
             onClick={() => {
               setChosen({});
+              setMeals({});
               setError(null);
               setOpen(false);
             }}

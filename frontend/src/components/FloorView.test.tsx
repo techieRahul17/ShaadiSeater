@@ -141,7 +141,7 @@ describe("GuestFinder", () => {
 
 describe("planCsv", () => {
   it("writes one row per guest and can't be read as a formula", () => {
-    const csv = planCsv([{ ...tables[0], guests: [guest("A", { name: "=SUM(1)", partyName: "Rao, Pune", elderly: true })] }]);
-    expect(csv.split("\r\n")[1]).toBe(`Table 1,'=SUM(1),"Rao, Pune",yes,no,no,,yes`);
+    const csv = planCsv([{ ...tables[0], guests: [guest("A", { name: "=SUM(1)", partyName: "Rao, Pune", elderly: true, meal: "nonveg" })] }]);
+    expect(csv.split("\r\n")[1]).toBe(`Table 1,'=SUM(1),"Rao, Pune",yes,no,no,,yes,non-veg`);
   });
 });

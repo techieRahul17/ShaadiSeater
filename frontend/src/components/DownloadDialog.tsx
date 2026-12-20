@@ -4,12 +4,14 @@ import { saveFile, toCsv } from "../lib/guestList";
 import type { TableView } from "../lib/plan";
 import { seatIndex } from "../lib/plan";
 import { go, links } from "../lib/route";
+import { MEAL_LABELS } from "../lib/meals";
 import { Alert, Icon, Modal } from "./ui";
 
 const SHEETS = {
   chart: { label: "Seating chart", paper: "A3", detail: "The hall from above, with every name at their table. For the entrance." },
   index: { label: "Find your seat", paper: "A4", detail: "Every guest from A to Z with their table number. For the welcome desk." },
   cards: { label: "Table cards", paper: "A4, two cards a page", detail: "One card for each table, with its guests and their needs." },
+  meals: { label: "Kitchen sheet", paper: "A4", detail: "How many veg, Jain and non-veg plates each table needs. For the caterers." },
   poster: { label: "QR poster", paper: "A4", detail: "Guests scan it with their phone, type their name and see their table." },
 } as const;
 
@@ -19,7 +21,7 @@ type Sheet = keyof typeof SHEETS;
 export function planCsv(views: TableView[]): string {
   const yes = (b: boolean) => (b ? "yes" : "no");
   return toCsv([
-    ["table", "name", "family", "elderly", "wheelchair", "warmth_priority", "keep_apart", "rsvp"],
+    ["table", "name", "family", "elderly", "wheelchair", "warmth_priority", "keep_apart", "rsvp", "meal"],
     ...views.flatMap((t) =>
       t.guests.map((g) => [
         t.name,
@@ -30,6 +32,7 @@ export function planCsv(views: TableView[]): string {
         yes(g.warmthPriority),
         g.apartFrom.join("; "),
         g.tentative ? "pending" : "yes",
+        g.meal ? MEAL_LABELS[g.meal].toLowerCase() : "",
       ]),
     ),
   ]);
@@ -43,7 +46,13 @@ interface Props {
 }
 
 export function DownloadDialog({ event, views, version, onClose }: Props) {
-  const [sheets, setSheets] = useState<Record<Sheet, boolean>>({ chart: true, index: true, cards: true, poster: true });
+  const [sheets, setSheets] = useState<Record<Sheet, boolean>>({
+    chart: true,
+    index: true,
+    cards: true,
+    meals: views.some((t) => t.guests.some((g) => g.meal)),
+    poster: true,
+  });
   const [mono, setMono] = useState(false);
   const [needs, setNeeds] = useState(true);
   const [pending, setPending] = useState(false);
@@ -115,7 +124,7 @@ export function DownloadDialog({ event, views, version, onClose }: Props) {
         <fieldset className="plain">
           <legend className="field__label">Show on the table cards</legend>
           <label>
-            <input type="checkbox" checked={needs} onChange={(e) => setNeeds(e.target.checked)} /> Needs, for the serving staff
+            <input type="checkbox" checked={needs} onChange={(e) => setNeeds(e.target.checked)} /> Needs and meals, for the serving staff
           </label>
           <label>
             <input type="checkbox" checked={pending} onChange={(e) => setPending(e.target.checked)} /> Who hasn't replied yet

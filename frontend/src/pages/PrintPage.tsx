@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { MealTable } from "../components/Meals";
+import { MEAL_LABELS, countMeals, mealText } from "../lib/meals";
 import { QrCode } from "../components/QrCode";
 import { Flash } from "../components/ui";
 import { formatDate, getEvent, placeOf } from "../lib/events";
@@ -10,6 +12,7 @@ const CHART_ROWS = 5;
 const CHART_COLUMNS = 8;
 const INDEX_COLUMNS = 3;
 const INDEX_ROWS = 52;
+const MEAL_ROWS = 40;
 
 const ZONES: Record<string, string> = { door: "By the door", fireplace: "By the fireplace", stage: "Near the stage" };
 
@@ -70,6 +73,7 @@ export function PrintPage({ id, params }: { id: string; params: URLSearchParams 
   const columns = Math.max(...rows.map((r) => r.length));
   const chartPages = chunk(rows, CHART_ROWS);
   const indexPages = chunk(index, INDEX_COLUMNS * INDEX_ROWS);
+  const mealPages = chunk(views.filter((t) => t.guests.length > 0), MEAL_ROWS);
   const cardTables = views.filter((t) => t.guests.length > 0 && (!only || t.id === only));
 
   return (
@@ -152,6 +156,27 @@ export function PrintPage({ id, params }: { id: string; params: URLSearchParams 
           </section>
         ))}
 
+      {sheets.includes("meals") &&
+        mealPages.map((page, p) => (
+          <section key={page[0].id} className="sheet sheet--meals" aria-label={`Kitchen sheet, page ${p + 1}`}>
+            <header>
+              <div>
+                <h1>Kitchen sheet</h1>
+                <p>Plates for each table</p>
+              </div>
+              <p>
+                <b>{name}</b>
+                {when}
+              </p>
+            </header>
+            <MealTable tables={page} totals={p === mealPages.length - 1 ? countMeals(views.flatMap((t) => t.guests)) : undefined} />
+            <footer>
+              <span>Not said: ask at the table, or plan for veg.</span>
+              <span>{mealPages.length > 1 ? `${footer}, page ${p + 1} of ${mealPages.length}` : footer}</span>
+            </footer>
+          </section>
+        ))}
+
       {sheets.includes("poster") && (
         <section className="sheet sheet--poster" aria-label="QR poster">
           <header>
@@ -214,6 +239,7 @@ function TableCard({ table, needs, pending, footer }: { table: TableView; needs:
   // What the serving staff should know. Who is kept apart from whom stays off the printed card.
   const tags = (g: GuestChip) =>
     [
+      needs && g.meal && MEAL_LABELS[g.meal],
       needs && g.elderly && "Elderly",
       needs && g.warmthPriority && "Warm seat",
       needs && g.wheelchair && "Wheelchair",
@@ -232,6 +258,12 @@ function TableCard({ table, needs, pending, footer }: { table: TableView; needs:
           </dd>
           <dt>Access</dt>
           <dd>{table.accessible ? "Step-free" : "Standard"}</dd>
+          {needs && table.guests.some((g) => g.meal) && (
+            <>
+              <dt>Meals</dt>
+              <dd>{mealText(countMeals(table.guests))}</dd>
+            </>
+          )}
         </dl>
       </div>
       <div className="card__guests">

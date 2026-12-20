@@ -1,4 +1,4 @@
-import type { AssistantAnswer, AssistantQuestion, JobResult, Plan, SolveRequest } from "./types";
+import type { AssistantAnswer, AssistantQuestion, JobResult, Meal, Plan, SolveRequest } from "./types";
 
 export interface ClientOptions {
   baseUrl: string;
@@ -90,12 +90,16 @@ export async function getSavedPlan(eventId: string, opts: ClientOptions): Promis
 }
 
 /** POST /events/{eventId}/rsvp -> job id, or null when these answers change nothing. */
-export async function sendReplies(eventId: string, replies: Record<string, "yes" | "no">, opts: ClientOptions): Promise<string | null> {
+export async function sendReplies(
+  eventId: string,
+  answers: { replies: Record<string, "yes" | "no">; meals?: Record<string, Meal> },
+  opts: ClientOptions,
+): Promise<string | null> {
   const f = opts.fetchImpl ?? fetch;
   const res = await f(`${opts.baseUrl}/events/${encodeURIComponent(eventId)}/rsvp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ replies }),
+    body: JSON.stringify(answers),
   });
   const body = (await readJson(res)) as { jobId?: string; problems?: { message: string }[] } | null;
   if (res.status === 200) return null;

@@ -52,6 +52,11 @@
 .card--dense section { margin-bottom: 1.6mm; }
 .card--dense h2 { font-size: 3.1mm; line-height: 4mm; }
 
+.sheet--meals { page: a4; width: 210mm; height: 296.5mm; padding: 11mm 12mm 9mm; }
+.sheet--meals table { font-size: 3.6mm; line-height: 4mm; }
+.sheet--meals th, .sheet--meals td { padding: 0.75mm 2mm; }
+.sheet--meals tbody tr:nth-child(even) { background: #f3f5f7; }
+.sheet--meals footer { margin-top: auto; }
 .sheet--poster { page: a4; width: 210mm; height: 296.5mm; padding: 14mm 16mm 10mm; }
 .sheet--poster h1 { font-size: 16mm; white-space: nowrap; }
 .sheet--poster header > div { flex: none; }

@@ -1,5 +1,7 @@
 import type { TableView } from "../lib/plan";
 import type { Grab } from "../lib/useGuestDrag";
+import { countMeals, mealText } from "../lib/meals";
+import { MealMark } from "./Meals";
 import { GuestNeeds } from "./GuestNeeds";
 import { Facts, Icon } from "./ui";
 
@@ -54,6 +56,7 @@ export function TableDetail({ table, highlightedGuest, tableName, printHref, onC
           ["Seats", `${table.guests.length} of ${table.capacity} taken`],
           ["Zone", ZONES[table.zone] ?? "Main hall"],
           ["Step-free", table.accessible ? "Yes" : "No"],
+          ...(table.guests.some((g) => g.meal) ? [["Meals", mealText(countMeals(table.guests))] as [string, string]] : []),
         ]}
       />
       {guests.length > 0 && (
@@ -78,7 +81,15 @@ export function TableDetail({ table, highlightedGuest, tableName, printHref, onC
                   className={[highlightedGuest === g.id && "is-found", onGrab && "is-grab"].filter(Boolean).join(" ") || undefined}
                   onPointerDown={onGrab && ((e) => onGrab(e, g.id))}
                 >
-                  <th scope="row">{g.name}</th>
+                  <th scope="row">
+                    {g.name}
+                    {g.meal && (
+                      <>
+                        {"\u00a0"}
+                        <MealMark meal={g.meal} />
+                      </>
+                    )}
+                  </th>
                   <td title={g.partyName}>{shortFamily(g.partyName)}</td>
                   <td>
                     <GuestNeeds guest={g} tableName={tableName} onUnpin={onUnpin && (() => onUnpin(g.id))} />

@@ -31,9 +31,9 @@ export function withReplies(own: SolveRequest, saved: SolveRequest | undefined):
   let changed = false;
   const guests = own.guests.map((g) => {
     const said = answered.get(g.id);
-    if (!said || nameOf(said) !== nameOf(g) || (g.replied && g.rsvp === said.rsvp)) return g;
+    if (!said || nameOf(said) !== nameOf(g) || (g.replied && g.rsvp === said.rsvp && (!said.meal || g.meal === said.meal))) return g;
     changed = true;
-    return { ...g, rsvp: said.rsvp, replied: true };
+    return { ...g, rsvp: said.rsvp, replied: true, ...(said.meal ? { meal: said.meal } : {}) };
   });
   return changed ? { ...own, guests } : own;
 }

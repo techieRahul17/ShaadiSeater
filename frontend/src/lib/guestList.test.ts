@@ -43,6 +43,12 @@ describe("readGuestList", () => {
     ]);
   });
 
+  it("reads meals the way people write them", () => {
+    const { guests, problems } = read("name,Food", "A,Veg", "B,NON-VEG", "C,non vegetarian", "D,Jain", "E,", "F,fish");
+    expect(guests.map((g) => g.meal)).toEqual(["veg", "nonveg", "nonveg", "jain", undefined, undefined]);
+    expect(problems).toEqual(['Row 7: meal should be veg, jain or nonveg, not "fish".']);
+  });
+
   it("allows the same name in two families", () => {
     expect(read("name,family", "Aarav Pillai,One", "Aarav Pillai,Two").problems).toEqual([]);
   });

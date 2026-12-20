@@ -44,10 +44,11 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Does what you say.** Press the microphone, or type, and say it in your own words: "Seat Ramesh Chacha's family at table 10", "Keep those two apart", "Dadi needs a warm seat". A model on Amazon Bedrock works out who and what you mean and asks if it isn't sure. The solver makes the change and checks every rule, and the app says aloud what really happened. One click undoes it.
 - **Moves by hand, too.** Drag a guest, from their seat or the list, onto another table. Their family comes along, tables that can't work are faded with the reason, and the solver repairs the rest of the room around the choice. On a phone, use the Move button.
 - **Asks who is coming.** Each family gets a WhatsApp message with its own link, taps Coming or Not coming, and the seating updates by itself. A cancellation frees the seat and moves nobody else. The planner's page picks up the reply within seconds.
+- **Counts the meals.** Guests choose veg, Jain or non-veg when they reply. The planner sees the totals and the plates for each table, and prints a one-page kitchen sheet or downloads a spreadsheet for the caterers. The counts follow every change to the seating.
 - **Lets guests find their own seat.** One QR code, on screen or on a printed poster. A guest scans it, types their name and sees their table, who sits with them and where it is in the hall. No app, and the code never changes after a late RSVP.
 - **Shares seats on WhatsApp.** Every family gets its own message and a link that opens straight on its seats. After a late change, the families with a new table come first and their message says so. The app never asks for phone numbers.
 - **Knows what it costs.** A separate admin page lists each run with an estimate of its AWS cost, service by service, worked out from its own Step Functions history and the published Mumbai prices. Planners and guests never see it.
-- **Prints the result.** An A3 seating chart, an A to Z list, a card for each table and a QR poster for the entrance, plus a spreadsheet for the caterers.
+- **Prints the result.** An A3 seating chart, an A to Z list, a card for each table, a kitchen sheet and a QR poster for the entrance, plus a spreadsheet for the caterers.
 - **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
 
 Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 attending), running locally on a laptop:
@@ -78,6 +79,7 @@ Select **Create event** and follow five steps: event details, hall and tables, g
 | `elderly`, `wheelchair`, `warmth_priority` | `yes` or `no` |
 | `keep_apart` | Names of guests who must not share the table, separated by `;` |
 | `rsvp` | `yes`, `pending` or `no` |
+| `meal` | `veg`, `jain` or `nonveg` |
 
 Start from the [template](data/templates/guest-list-template.csv). Use **Add guests** later to fit more people into the saved plan.
 
@@ -120,7 +122,7 @@ Open <http://localhost:5173>, then:
 5. Select **Try an impossible list** to see why it is refused, and which step refused it.
 6. Type in the bar at the bottom, or press its microphone in Chrome or Edge: "Seat Ramesh Chacha's family at table 10". Then select **Undo**.
 7. Drag a guest's seat to another table, and watch the solver make room.
-8. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and send the reply. The first window updates by itself.
+8. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and a meal for the others, then send the reply. The first window updates by itself.
 9. Select **WhatsApp**, then **Send seats**, to see each family's message. The families that moved are first.
 10. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
 11. Select **Download** to preview the printed sheets.
@@ -253,7 +255,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, guest replies, the assistant, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 229 backend tests and 133 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 237 backend tests and 138 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

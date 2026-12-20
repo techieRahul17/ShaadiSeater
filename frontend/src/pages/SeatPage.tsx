@@ -61,7 +61,7 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
     const parties = new Map((current.request.parties ?? []).map((p) => [p.id, p]));
     return current.request.guests
       .filter((g) => (forFamily ? g.partyId === forFamily : g.id === one))
-      .map((g) => ({ id: g.id, name: guestName(g, parties), reply: replyOf(g) }));
+      .map((g) => ({ id: g.id, name: guestName(g, parties), reply: replyOf(g), meal: g.meal ?? undefined }));
   }, [current, forFamily, one]);
   const expired = (forGuest || forFamily) && invited.length === 0;
 

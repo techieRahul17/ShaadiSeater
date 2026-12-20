@@ -1,4 +1,4 @@
-import type { Guest, Party, Rsvp } from "../api/types";
+import type { Guest, Meal, Party, Rsvp } from "../api/types";
 
 export const MAX_GUESTS = 2000;
 
@@ -12,6 +12,7 @@ export const COLUMNS = [
   { name: "warmth_priority", required: false, values: "yes or no" },
   { name: "keep_apart", required: false, values: "Names, separated by ;" },
   { name: "rsvp", required: false, values: "yes, pending or no (empty means pending)" },
+  { name: "meal", required: false, values: "veg, jain or nonveg" },
 ] as const;
 
 type Column = (typeof COLUMNS)[number]["name"];
@@ -34,6 +35,9 @@ const ALIASES: Record<string, Column> = {
   warm_seat: "warmth_priority",
   warmth: "warmth_priority",
   reply: "rsvp",
+  food: "meal",
+  diet: "meal",
+  meal_preference: "meal",
 };
 
 const YES = new Set(["yes", "y", "true", "1"]);
@@ -51,6 +55,17 @@ const REPLIES: Record<string, Rsvp> = {
   pending: "pending",
   maybe: "pending",
   "": "pending",
+};
+
+const FOOD: Record<string, Meal> = {
+  veg: "veg",
+  v: "veg",
+  vegetarian: "veg",
+  jain: "jain",
+  j: "jain",
+  nonveg: "nonveg",
+  nv: "nonveg",
+  nonvegetarian: "nonveg",
 };
 
 const key = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleLowerCase();
@@ -222,6 +237,10 @@ export function readGuestList(
     if (flag("elderly")) guest.elderly = true;
     if (flag("wheelchair")) guest.wheelchair = true;
     if (flag("warmth_priority")) guest.warmthPriority = true;
+    const food = value("meal");
+    const meal = FOOD[food.toLowerCase().replace(/[^a-z]/g, "")];
+    if (meal) guest.meal = meal;
+    else if (food) problems.push(`Row ${line}: meal should be veg, jain or nonveg, not "${food}".`);
     guests.push(guest);
     index(guest);
     const names = value("keep_apart").split(/[;|]/).map((n) => n.trim()).filter(Boolean);

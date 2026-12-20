@@ -53,6 +53,14 @@ describe("replies reaching the planner", () => {
     expect(withReplies(list, undefined)).toBe(list);
   });
 
+  it("takes over a meal, and a later change of mind about it", () => {
+    const said = (meal: "veg" | "jain") => ({ ...list, guests: [{ id: "A", name: "Asha", rsvp: "yes" as const, replied: true, meal }] });
+    const first = withReplies(list, said("veg"));
+    expect(first.guests[0]).toMatchObject({ rsvp: "yes", meal: "veg" });
+    expect(withReplies(first, said("jain")).guests[0].meal).toBe("jain");
+    expect(withReplies(first, said("veg"))).toBe(first);
+  });
+
   it("ignores an answer whose id now belongs to someone else", () => {
     expect(withReplies(list, { ...list, guests: [{ id: "A", name: "Arun", rsvp: "no", replied: true }] })).toBe(list);
   });

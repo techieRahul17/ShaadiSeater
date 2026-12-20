@@ -1,4 +1,4 @@
-import type { Guest, Party, Plan, Problem, SolveRequest, Table } from "../api/types";
+import type { Guest, Meal, Party, Plan, Problem, SolveRequest, Table } from "../api/types";
 
 export const WARM_TARGET = 7;
 
@@ -35,6 +35,7 @@ export interface GuestChip {
   moved: boolean;
   isNew: boolean;
   movedFrom?: string;
+  meal?: Meal;
   /** The planner asked for this table. */
   pinned: boolean;
 }
@@ -99,6 +100,7 @@ export function tableViews(request: SolveRequest, plan?: Plan | null): TableView
         moved: moved.has(gid),
         isNew: fresh.has(gid),
         movedFrom: moved.get(gid),
+        meal: g.meal ?? undefined,
         pinned: !!g.locked,
       };
     }),

@@ -7,6 +7,7 @@ import { FloorView, type Moving } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
 import { HowItWorks } from "../components/HowItWorks";
 import { RepairComparison } from "../components/RepairComparison";
+import { MealSummary, MealsDialog } from "../components/Meals";
 import { QrDialog } from "../components/QrDialog";
 import { ShareDialog, type ShareMode } from "../components/ShareDialog";
 import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
@@ -30,6 +31,7 @@ import {
   withGuests,
 } from "../lib/plan";
 import { type Attempt, errorText, forgetPlan, loadedPlan, refreshPlan, restorePlan, seat } from "../lib/plans";
+import { mealsOf } from "../lib/meals";
 import { whoAre } from "../lib/assistant";
 import { useGuestDrag } from "../lib/useGuestDrag";
 import { newReplies } from "../lib/replies";
@@ -58,7 +60,7 @@ export function PlanPage({ id }: { id: string }) {
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | "meals" | null>(null);
   const [sharing, setSharing] = useState<ShareMode | null>(null);
   /** A guest on the way to another table: following the mouse, or waiting for a table to be chosen. */
   const [moving, setMoving] = useState<(Moving & { guestId: string; dragged: boolean }) | null>(null);
@@ -414,6 +416,7 @@ export function PlanPage({ id }: { id: string }) {
             ],
           ]}
         />
+        <MealSummary counts={mealsOf(request)} onOpen={plan ? () => setDialog("meals") : undefined} />
       </Panel>
 
       {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && (
@@ -619,6 +622,9 @@ export function PlanPage({ id }: { id: string }) {
         />
       )}
       {dialog === "download" && plan && <DownloadDialog event={event} views={views} version={plan.version} onClose={() => setDialog(null)} />}
+      {dialog === "meals" && plan && (
+        <MealsDialog name={event.name} views={views} printHref={links.print(id, { sheets: "meals" })} onClose={() => setDialog(null)} />
+      )}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
       {sharing && plan && <ShareDialog event={event} list={list} views={views} mode={sharing} onClose={() => setSharing(null)} />}
