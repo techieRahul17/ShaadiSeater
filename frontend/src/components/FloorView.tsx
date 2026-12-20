@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import type { GuestChip, MoveGroup, Need, TableView } from "../lib/plan";
+import type { Grab } from "../lib/useGuestDrag";
 import { hasNeed, shortName, warmthColor } from "../lib/plan";
 import { useMediaQuery } from "../lib/useMediaQuery";
 
@@ -19,6 +20,20 @@ interface Props {
   /** After a re-solve, only the guests who changed are animated. */
   changesOnly?: boolean;
   onSelect?: (tableId: string) => void;
+  /** Lets a guest be dragged off their seat. */
+  onGrab?: Grab;
+  /** Someone is on their way to another table. */
+  moving?: Moving | null;
+}
+
+export interface Moving {
+  guestIds: string[];
+  /** Where they sit now. */
+  from?: string;
+  /** The table under the pointer. */
+  over: string | null;
+  /** Tables they can't go to, and why. */
+  offLimits: Map<string, string>;
 }
 
 // Drawing units. The SVG scales to its container, so these are ratios rather than pixels.
@@ -92,16 +107,35 @@ function initials(name: string): string {
   return letters.map((w) => [...w][0] ?? "").join("").toUpperCase();
 }
 
-function seatClass(g: GuestChip, focus: Need | null | undefined, found: boolean): string {
+function tableClass(id: string, selected: boolean, moving: Moving | null | undefined): string {
+  const c = ["table"];
+  if (selected) c.push("table--selected");
+  if (moving && id !== moving.from) {
+    c.push(moving.offLimits.has(id) ? "table--closed" : "table--open");
+    if (moving.over === id) c.push("table--over");
+  }
+  return c.join(" ");
+}
+
+function seatClass(g: GuestChip, focus: Need | null | undefined, found: boolean, carried: boolean): string {
   const c = ["seat"];
   if (g.moved) c.push("seat--moved");
   if (g.isNew) c.push("seat--new");
   if (focus) c.push(hasNeed(g, focus) ? "seat--match" : "seat--faded");
   if (found) c.push("seat--found");
+  if (carried) c.push("seat--carried");
   return c.join(" ");
 }
 
-function Seats({ table, look, focus, highlightedGuest, changesOnly }: Pick<Props, "look" | "focus" | "highlightedGuest" | "changesOnly"> & { table: TableView }) {
+function Seats({
+  table,
+  look,
+  focus,
+  highlightedGuest,
+  changesOnly,
+  onGrab,
+  moving,
+}: Pick<Props, "look" | "focus" | "highlightedGuest" | "changesOnly" | "onGrab" | "moving"> & { table: TableView }) {
   const places = Math.max(table.capacity, table.guests.length);
   const room = (Math.PI * SEAT_RING) / Math.max(places, 1) - 0.6;
   const r = look === "initials" ? Math.min(9.5, room) : Math.min(5, room);
@@ -113,13 +147,14 @@ function Seats({ table, look, focus, highlightedGuest, changesOnly }: Pick<Props
     // A full plan fills the room outwards from the fire; a re-solve waits for the paths to be drawn.
     const delay = changesOnly ? 700 + i * 25 : (10 - table.warmth) * 60 + i * 12;
     return (
-      <g key={g.id} transform={spot}>
+      <g key={g.id} transform={spot} className={onGrab && "seat-grab"} onPointerDown={onGrab && ((e) => onGrab(e, g.id))}>
+        <title>{g.name}</title>
+        {onGrab && <circle className="seat-grab__area" r={Math.min(11, room + 0.5)} />}
         <g
-          className={seatClass(g, focus, highlightedGuest === g.id)}
+          className={seatClass(g, focus, highlightedGuest === g.id, !!moving?.guestIds.includes(g.id))}
           style={{ animationDelay: `${delay}ms` }}
           data-testid={`seat-${g.id}`}
         >
-          <title>{g.name}</title>
           <circle r={r} />
           {look === "initials" && r > 6.5 && (
             <text y={r * 0.34} fontSize={r * 0.92}>
@@ -161,6 +196,8 @@ export function FloorView({
   planKey,
   changesOnly,
   onSelect,
+  onGrab,
+  moving,
 }: Props) {
   // On a phone the room is turned on its side, so the tables stay large enough to tap.
   const sideways = useMediaQuery("(max-width: 640px)");
@@ -223,12 +260,13 @@ export function FloorView({
         return (
           <g
             key={t.id}
-            className={`table${selected === t.id ? " table--selected" : ""}`}
+            className={tableClass(t.id, selected === t.id, moving)}
+            data-table={t.id}
             transform={`translate(${p.x} ${p.y})`}
             // Without onSelect the plan is only a picture, so tables aren't offered as buttons.
             role={onSelect ? "button" : "img"}
             tabIndex={onSelect ? 0 : undefined}
-            aria-label={`${t.name}, ${t.guests.length} of ${t.capacity} seats filled, warmth ${t.warmth} of 10${t.accessible ? ", wheelchair accessible" : ""}`}
+            aria-label={`${t.name}, ${t.guests.length} of ${t.capacity} seats filled, warmth ${t.warmth} of 10${t.accessible ? ", wheelchair accessible" : ""}${moving?.offLimits.has(t.id) ? `. Can't be chosen: ${moving.offLimits.get(t.id)}` : ""}`}
             aria-pressed={onSelect ? selected === t.id : undefined}
             aria-current={!onSelect && selected === t.id ? "location" : undefined}
             data-testid={`table-${t.id}`}
@@ -252,7 +290,7 @@ export function FloorView({
               {look === "ring" ? (
                 <Ring table={t} changed={t.guests.some((g) => g.isNew || g.moved)} />
               ) : (
-                <Seats table={t} look={look} focus={focus} highlightedGuest={highlightedGuest} changesOnly={changesOnly} />
+                <Seats table={t} look={look} focus={focus} highlightedGuest={highlightedGuest} changesOnly={changesOnly} onGrab={onGrab} moving={moving} />
               )}
             </g>
           </g>

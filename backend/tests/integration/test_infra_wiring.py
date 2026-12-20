@@ -103,7 +103,9 @@ def test_assistant_may_only_call_the_model_and_is_throttled_harder(template):
     (statement,) = [s for p in fn["Policies"] for s in p["Statement"]]
     assert statement["Action"] == "bedrock:InvokeModel"
     assert fn["Environment"]["Variables"]["ASSISTANT_MODEL_ID"] == {"Ref": "AssistantModelId"}
-    assert re.fullmatch(template["Parameters"]["AssistantModelId"]["AllowedPattern"], template["Parameters"]["AssistantModelId"]["Default"])
+    assert fn["Environment"]["Variables"]["ASSISTANT_BACKUP_MODEL_ID"] == {"Ref": "AssistantBackupModelId"}
+    for name in ("AssistantModelId", "AssistantBackupModelId"):
+        assert re.fullmatch(template["Parameters"][name]["AllowedPattern"], template["Parameters"][name]["Default"])
     everyone, assistant = template["Resources"]["SeatingApi"]["Properties"]["MethodSettings"]
     assert assistant["ResourcePath"] == "/~1assistant" and assistant["ThrottlingRateLimit"] < everyone["ThrottlingRateLimit"]
 

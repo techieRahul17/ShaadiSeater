@@ -19,7 +19,14 @@ Parameters:
     AllowedPattern: "[a-z]+\\.anthropic\\.[A-Za-z0-9.:-]+"
     Description: >
       Bedrock inference profile for the voice assistant. Open the model once in the Bedrock playground first.
-      Without access the assistant still understands simple commands. in.anthropic.claude-sonnet-5 stays inside India.
+      in.anthropic.claude-sonnet-5 stays inside India.
+  AssistantBackupModelId:
+    Type: String
+    Default: global.amazon.nova-2-lite-v1:0
+    AllowedPattern: "[a-z]+\\.amazon\\.[A-Za-z0-9.:-]+"
+    Description: >
+      Asked when the first model refuses. Amazon's own models need no AWS Marketplace subscription.
+      If both refuse, the assistant still understands simple sentences.
 
 Globals:
   Function:
@@ -230,14 +237,17 @@ Resources:
       Environment:
         Variables:
           ASSISTANT_MODEL_ID: !Ref AssistantModelId
+          ASSISTANT_BACKUP_MODEL_ID: !Ref AssistantBackupModelId
       Policies:
         - Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${AssistantModelId}"
+                - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${AssistantBackupModelId}"
                 # An inference profile picks the region, so the model itself has to be allowed in all of them.
                 - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.*"
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova*"
       Events:
         Assistant:
           Type: Api

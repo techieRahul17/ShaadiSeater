@@ -114,6 +114,29 @@ export function hasNeed(g: GuestChip, need: Need): boolean {
   return g.tentative;
 }
 
+/** Everyone who changes table when this guest does: their family, if it sits together. */
+export function movesWith(request: SolveRequest, guestId: string): string[] {
+  const guest = request.guests.find((g) => g.id === guestId);
+  const family = guest?.partyId && request.parties?.find((p) => p.id === guest.partyId)?.keepTogether;
+  return family ? request.guests.filter((g) => g.partyId === guest.partyId && g.rsvp !== "no").map((g) => g.id) : [guestId];
+}
+
+/** Tables these guests can never sit at, and why. The solver has the last word on the rest. */
+export function offLimits(request: SolveRequest, ids: string[]): Map<string, string> {
+  const group = request.guests.filter((g) => ids.includes(g.id));
+  const parties = new Map((request.parties ?? []).map((p) => [p.id, p]));
+  const why = new Map<string, string>();
+  for (const t of request.tables) {
+    const staying = request.guests.filter((g) => g.locked && g.tableId === t.id && g.rsvp !== "no" && !ids.includes(g.id));
+    const rival = staying.find((s) => group.some((g) => g.keepApart?.includes(s.id) || s.keepApart?.includes(g.id)));
+    if (group.some((g) => g.wheelchair) && !t.accessible) why.set(t.id, "Not step-free");
+    else if (t.capacity < group.length) why.set(t.id, `Only ${t.capacity} seats`);
+    else if (rival) why.set(t.id, `${guestName(rival, parties)} stays there`);
+    else if (t.capacity < group.length + staying.length) why.set(t.id, "Too many guests stay there");
+  }
+  return why;
+}
+
 export interface ConstraintCheck {
   need: Need;
   label: string;

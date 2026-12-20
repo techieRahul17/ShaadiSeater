@@ -99,8 +99,11 @@ $ask = @{
 } | ConvertTo-Json -Depth 20 -Compress
 $said = Invoke-RestMethod -Method Post -Uri "$ApiUrl/assistant" -ContentType "application/json" -Body ([Text.Encoding]::UTF8.GetBytes($ask))
 Check (@($said.actions).Count -eq 1 -and $said.actions[0].type -eq "seat" -and $said.actions[0].tableId -eq "T10") "one action: seat them at table 10"
-if ($said.engine -eq "bedrock") { Write-Host "  Answered by Amazon Bedrock" }
-else { Write-Host "  NOTE  Bedrock did not answer, so the simple reader did. Open the model once in the Bedrock playground, then run this again." -ForegroundColor Yellow }
+if ($said.engine -eq "bedrock") { Write-Host "  Answered by Amazon Bedrock ($($said.model))" }
+else {
+    Write-Host "  NOTE  Bedrock did not answer, so the simple reader did. To see why, run .\scripts\check-bedrock.ps1" -ForegroundColor Yellow
+    foreach ($t in @($said.tried)) { if ($t) { Write-Host "        $($t.model): $($t.error)" -ForegroundColor Yellow } }
+}
 
 Write-Host "`n8. Bad request and latest plan"
 try {

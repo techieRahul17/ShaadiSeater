@@ -1,9 +1,17 @@
 import type { TableView } from "../lib/plan";
 import { warmthColor } from "../lib/plan";
 
-export function TableList({ tables, selected, onSelect }: { tables: TableView[]; selected: string | null; onSelect: (id: string) => void }) {
+interface Props {
+  tables: TableView[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+  /** Tables that can't be chosen right now, and why. */
+  closed?: Map<string, string>;
+}
+
+export function TableList({ tables, selected, onSelect, closed }: Props) {
   return (
-    <div className="scroll">
+    <div className="scroll tables">
       <table className="list list--tight">
         <thead>
           <tr>
@@ -16,9 +24,9 @@ export function TableList({ tables, selected, onSelect }: { tables: TableView[];
         </thead>
         <tbody>
           {tables.map((t) => (
-            <tr key={t.id} className={selected === t.id ? "is-found" : undefined}>
+            <tr key={t.id} data-table={t.id} className={selected === t.id ? "is-found" : undefined}>
               <th scope="row" className="nowrap">
-                <button type="button" className="link" aria-pressed={selected === t.id} onClick={() => onSelect(t.id)}>
+                <button type="button" className="link" aria-pressed={selected === t.id} disabled={closed?.has(t.id)} title={closed?.get(t.id)} onClick={() => onSelect(t.id)}>
                   {t.name}
                 </button>
               </th>

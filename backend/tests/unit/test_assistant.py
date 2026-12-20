@@ -132,12 +132,13 @@ class Model:
     """Answers like the Converse API and remembers what it was sent."""
 
     def __init__(self, *content, stop="end_turn", error=None):
-        self.content, self.stop, self.error, self.sent = list(content), stop, error, None
+        self.content, self.stop, self.error, self.sent, self.asked = list(content), stop, error, None, []
 
     def converse(self, **kwargs):
         self.sent = kwargs
-        if self.error:
-            raise self.error
+        self.asked.append(kwargs["modelId"])
+        if self.error and (not isinstance(self.error, dict) or kwargs["modelId"] in self.error):
+            raise self.error[kwargs["modelId"]] if isinstance(self.error, dict) else self.error
         return {"stopReason": self.stop, "output": {"message": {"role": "assistant", "content": self.content}}, "usage": {"inputTokens": 1}}
 
 
@@ -159,6 +160,7 @@ def test_bedrock_changes_are_checked_and_its_words_are_not_used():
         "actions": [{"type": "seat", "guestIds": ["G1", "G2"], "tableId": "T10"}],
         "show": None,
         "engine": "bedrock",
+        "model": "global.anthropic.test",
     }
 
 
@@ -210,6 +212,35 @@ def test_turns_alternate_and_the_hall_is_cached_first():
 def test_the_simple_reader_steps_in_when_bedrock_cannot_answer(model):
     out = understand(BODY, model)
     assert out["engine"] == "basic" and out["actions"][0]["tableId"] == "T10"
+
+
+def denied(message="Account 123456789012 has no subscription"):
+    from botocore.exceptions import ClientError
+
+    return ClientError({"Error": {"Code": "AccessDeniedException", "Message": message}}, "Converse")
+
+
+def test_the_backup_model_answers_when_the_first_is_refused(monkeypatch):
+    monkeypatch.setenv("ASSISTANT_BACKUP_MODEL_ID", "global.amazon.test")
+    model = Model({"text": "<thinking>hm</thinking> Hello."}, error={"global.anthropic.test": denied()})
+    out = understand(BODY, model)
+    assert out["engine"] == "bedrock" and out["model"] == "global.amazon.test" and out["reply"] == "Hello."
+    assert model.asked == ["global.anthropic.test", "global.amazon.test"]
+    # These two are Claude's own; other models refuse them.
+    assert "additionalModelRequestFields" not in model.sent and "cachePoint" not in str(model.sent["messages"])
+
+
+def test_the_reason_is_reported_without_account_details(monkeypatch):
+    monkeypatch.setenv("ASSISTANT_BACKUP_MODEL_ID", "global.amazon.test")
+    out = understand(BODY, Model(error=denied()))
+    assert out["tried"] == [{"model": m, "error": "AccessDeniedException"} for m in ("global.anthropic.test", "global.amazon.test")]
+    assert "123456789012" not in json.dumps(out)
+
+
+def test_two_slow_models_still_fit_in_one_request():
+    from assistant import bedrock
+
+    assert 2 * (bedrock.READ_TIMEOUT_S + 1) < 29
 
 
 def test_without_a_model_the_handler_still_answers(monkeypatch):

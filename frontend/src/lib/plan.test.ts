@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan, SolveRequest } from "../api/types";
-import { countMoves, moveGroups, readableMessage, repairing, seatIndex, seatsBefore, signatureChecks, tableViews, warmthColor, withGuests } from "./plan";
+import { countMoves, moveGroups, readableMessage, repairing, seatIndex, seatsBefore, signatureChecks, tableViews, warmthColor, withGuests, movesWith, offLimits } from "./plan";
 
 const request: SolveRequest = {
   eventId: "e",
@@ -169,5 +169,43 @@ describe("repair compared with starting again", () => {
     const before = seatsBefore(plan);
     expect(countMoves(before, plan)).toBe(1);
     expect(countMoves(before, { assignments: { GRAN: "DOOR", WC: "WARM", U1: "WARM", U2: "DOOR", PLUS: "DOOR" } })).toBe(3);
+  });
+});
+
+describe("moving a guest by hand", () => {
+  const request: SolveRequest = {
+    eventId: "e",
+    parties: [
+      { id: "P1", name: "Rao family", keepTogether: true },
+      { id: "P2", name: "Friends", keepTogether: false },
+    ],
+    tables: [
+      { id: "T1", capacity: 8, accessible: true },
+      { id: "T2", capacity: 2, accessible: true },
+      { id: "T3", capacity: 8 },
+      { id: "T4", capacity: 4, accessible: true },
+    ],
+    guests: [
+      { id: "A", partyId: "P1", wheelchair: true, rsvp: "yes" },
+      { id: "B", partyId: "P1", rsvp: "yes" },
+      { id: "C", partyId: "P1", rsvp: "yes" },
+      { id: "D", partyId: "P1", rsvp: "no" },
+      { id: "E", partyId: "P2", name: "Esha", rsvp: "yes", keepApart: ["B"], locked: true, tableId: "T4" },
+      { id: "F", partyId: "P2", rsvp: "yes" },
+    ],
+  };
+
+  it("takes along a family that sits together, without those who declined", () => {
+    expect(movesWith(request, "B")).toEqual(["A", "B", "C"]);
+    expect(movesWith(request, "F")).toEqual(["F"]);
+  });
+
+  it("rules out tables that can never work, and says why", () => {
+    expect([...offLimits(request, ["A", "B", "C"])]).toEqual([
+      ["T2", "Only 2 seats"],
+      ["T3", "Not step-free"],
+      ["T4", "Esha stays there"],
+    ]);
+    expect(offLimits(request, ["F"]).size).toBe(0);
   });
 });

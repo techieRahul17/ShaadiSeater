@@ -1,7 +1,9 @@
 """Plain words to seating changes, with a model on Amazon Bedrock.
 
 Uses the Converse API through the boto3 that comes with Lambda, so nothing extra is packaged and
-the model is one setting (``ASSISTANT_MODEL_ID``). The model only ever proposes: ``hall.check``
+the model is one setting (``ASSISTANT_MODEL_ID``). If that model refuses, ``ASSISTANT_BACKUP_MODEL_ID``
+is asked: Amazon's own models need no AWS Marketplace subscription, which Anthropic's do and which some
+accounts can't get. A model only ever proposes: ``hall.check``
 drops anything that isn't about a real guest and table, and the solver has the last word.
 """
 
@@ -9,12 +11,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from functools import lru_cache
 
 from .hall import Hall, check, check_show
 
 MAX_TOKENS = 4000
-READ_TIMEOUT_S = 23  # API Gateway gives up after 29 seconds, and the simple reader needs a moment too
+READ_TIMEOUT_S = 12  # for each of two models: API Gateway gives up after 29 seconds
 
 SYSTEM = """You help a wedding planner in India manage the seating plan of one event. They speak or type to you, \
 so expect speech-recognition slips ("table tin" is table 10, "Duddy ji" is Dadaji) and family words \
@@ -100,7 +103,17 @@ TOOLS = [
 
 
 class Unavailable(Exception):
-    """Bedrock gave no usable answer."""
+    """Bedrock gave no usable answer. ``tried`` says why, model by model, in words that are safe to show."""
+
+    def __init__(self, tried: list[dict]):
+        super().__init__("; ".join(f"{t['model']}: {t['error']}" for t in tried))
+        self.tried = tried
+
+
+def _code(exc: Exception) -> str:
+    """"AccessDeniedException", say. The full message can hold account numbers, so it only goes to the log."""
+    response = getattr(exc, "response", None) or {}
+    return str(response.get("Error", {}).get("Code") or type(exc).__name__)
 
 
 @lru_cache(maxsize=1)
@@ -133,9 +146,9 @@ def describe(hall: Hall) -> str:
     return "\n".join(lines)
 
 
-def conversation(message: str, turns: list[dict], hall: Hall) -> list[dict]:
+def conversation(message: str, turns: list[dict], hall: Hall, cache: bool = True) -> list[dict]:
     """Converse needs turns that alternate and start with the user. The hall comes first, so it can be cached."""
-    messages = [{"role": "user", "content": [{"text": describe(hall)}, {"cachePoint": {"type": "default"}}]}]
+    messages = [{"role": "user", "content": [{"text": describe(hall)}, *([{"cachePoint": {"type": "default"}}] if cache else [])]}]
     for turn in [*turns, {"role": "user", "text": message}]:
         if messages[-1]["role"] == turn["role"]:
             messages[-1]["content"].append({"text": turn["text"]})
@@ -145,29 +158,39 @@ def conversation(message: str, turns: list[dict], hall: Hall) -> list[dict]:
 
 
 def ask(message: str, turns: list[dict], hall: Hall, client=None) -> dict:
-    model = os.environ.get("ASSISTANT_MODEL_ID")
-    if not model:
-        raise Unavailable("ASSISTANT_MODEL_ID is not set")
-    try:
-        out = (client or _client()).converse(
-            modelId=model,
-            system=[{"text": SYSTEM}],
-            messages=conversation(message, turns, hall),
-            toolConfig={"tools": TOOLS},
-            inferenceConfig={"maxTokens": MAX_TOKENS},
-            additionalModelRequestFields={"output_config": {"effort": "low"}},
-        )
-    except Exception as exc:  # no access yet, throttled, timed out: the simple reader takes over
-        raise Unavailable(f"{type(exc).__name__}: {exc}") from exc
+    """The first model that gives a usable answer. Raises ``Unavailable`` when none does."""
+    tried: list[dict] = []
+    for model in filter(None, (os.environ.get("ASSISTANT_MODEL_ID"), os.environ.get("ASSISTANT_BACKUP_MODEL_ID"))):
+        try:
+            return {**_ask(model, message, turns, hall, client or _client()), "model": model}
+        except Exception as exc:  # no access yet, throttled, timed out, cut short
+            print(json.dumps({"assistant": model, "error": f"{type(exc).__name__}: {exc}"}))
+            tried.append({"model": model, "error": str(exc) if isinstance(exc, _Unusable) else _code(exc)})
+    raise Unavailable(tried)
 
+
+class _Unusable(Exception):
+    """The model answered, but not with anything that can be used."""
+
+
+def _ask(model: str, message: str, turns: list[dict], hall: Hall, client) -> dict:
+    claude = ".anthropic." in model
+    out = client.converse(
+        modelId=model,
+        system=[{"text": SYSTEM}],
+        messages=conversation(message, turns, hall, cache=claude),
+        toolConfig={"tools": TOOLS},
+        inferenceConfig={"maxTokens": MAX_TOKENS},
+        **({"additionalModelRequestFields": {"output_config": {"effort": "low"}}} if claude else {}),
+    )
     print(json.dumps({"assistant": model, "stop": out.get("stopReason"), "usage": out.get("usage"), "ms": out.get("metrics", {}).get("latencyMs")}))
     if out.get("stopReason") not in ("end_turn", "tool_use"):
-        raise Unavailable(f"stopped with {out.get('stopReason')}")
+        raise _Unusable(f"stopped with {out.get('stopReason')}")
 
     texts, wanted, show = [], [], None
     for block in out["output"]["message"]["content"]:
         if block.get("text"):
-            texts.append(block["text"].strip())
+            texts.append(re.sub(r"<thinking>.*?(</thinking>|$)", "", block["text"], flags=re.S).strip())
         tool = block.get("toolUse") or {}
         given = tool.get("input") if isinstance(tool.get("input"), dict) else {}
         if tool.get("name") == "change_seating":
@@ -181,5 +204,5 @@ def ask(message: str, turns: list[dict], hall: Hall, client=None) -> dict:
         return {"reply": "I couldn't match all of that to the guest list. Say the full names and the table again.", "actions": [], "show": None}
     reply = "" if actions else " ".join(t for t in texts if t)
     if not actions and not reply:
-        raise Unavailable("empty answer")
+        raise _Unusable("empty answer")
     return {"reply": reply, "actions": actions, "show": None if actions else show}

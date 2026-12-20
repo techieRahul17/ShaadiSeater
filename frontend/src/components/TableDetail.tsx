@@ -1,4 +1,5 @@
 import type { TableView } from "../lib/plan";
+import type { Grab } from "../lib/useGuestDrag";
 import { GuestNeeds } from "./GuestNeeds";
 import { Facts, Icon } from "./ui";
 
@@ -20,9 +21,12 @@ interface Props {
   tableName?: (id: string) => string;
   printHref?: string;
   onClose?: () => void;
+  onGrab?: Grab;
+  onMove?: (guestId: string) => void;
+  onUnpin?: (guestId: string) => void;
 }
 
-export function TableDetail({ table, highlightedGuest, tableName, printHref, onClose }: Props) {
+export function TableDetail({ table, highlightedGuest, tableName, printHref, onClose, onGrab, onMove, onUnpin }: Props) {
   // Families in a block, so it is easy to see who sits together.
   const order = [...new Set(table.guests.map((g) => g.partyId))];
   const guests = [...table.guests].sort((a, b) => order.indexOf(a.partyId) - order.indexOf(b.partyId));
@@ -60,16 +64,32 @@ export function TableDetail({ table, highlightedGuest, tableName, printHref, onC
                 <th scope="col">Guest</th>
                 <th scope="col">Family</th>
                 <th scope="col">Needs</th>
+                {onMove && (
+                  <th scope="col">
+                    <span className="sr-only">Move</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {guests.map((g) => (
-                <tr key={g.id} className={highlightedGuest === g.id ? "is-found" : undefined}>
+                <tr
+                  key={g.id}
+                  className={[highlightedGuest === g.id && "is-found", onGrab && "is-grab"].filter(Boolean).join(" ") || undefined}
+                  onPointerDown={onGrab && ((e) => onGrab(e, g.id))}
+                >
                   <th scope="row">{g.name}</th>
                   <td title={g.partyName}>{shortFamily(g.partyName)}</td>
                   <td>
-                    <GuestNeeds guest={g} tableName={tableName} />
+                    <GuestNeeds guest={g} tableName={tableName} onUnpin={onUnpin && (() => onUnpin(g.id))} />
                   </td>
+                  {onMove && (
+                    <td className="list__act">
+                      <button type="button" className="iconbtn" aria-label={`Move ${g.name}`} title="Move to another table" onClick={() => onMove(g.id)}>
+                        <Icon name="move" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -155,4 +155,6 @@ export interface AssistantAnswer {
   show: { tableId: string; guestId?: string } | null;
   /** "basic" when Bedrock couldn't be reached and the simple reader answered. */
   engine: "bedrock" | "basic";
+  model?: string;
+  tried?: { model: string; error: string }[];
 }

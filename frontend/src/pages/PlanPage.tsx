@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Progress, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
-import { Assistant } from "../components/Assistant";
+import { Assistant, type AssistantHandle } from "../components/Assistant";
 import { DownloadDialog } from "../components/DownloadDialog";
-import { FloorView } from "../components/FloorView";
+import { FloorView, type Moving } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
 import { HowItWorks } from "../components/HowItWorks";
 import { RepairComparison } from "../components/RepairComparison";
@@ -20,6 +20,8 @@ import {
   HEAT_STOPS,
   type Need,
   moveGroups,
+  movesWith,
+  offLimits,
   repairing,
   shortName,
   signatureChecks,
@@ -28,6 +30,8 @@ import {
   withGuests,
 } from "../lib/plan";
 import { type Attempt, errorText, forgetPlan, loadedPlan, refreshPlan, restorePlan, seat } from "../lib/plans";
+import { whoAre } from "../lib/assistant";
+import { useGuestDrag } from "../lib/useGuestDrag";
 import { newReplies } from "../lib/replies";
 import { go, links } from "../lib/route";
 
@@ -56,6 +60,9 @@ export function PlanPage({ id }: { id: string }) {
   const [look, setLook] = useState<Look>(savedLook);
   const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | null>(null);
   const [sharing, setSharing] = useState<ShareMode | null>(null);
+  /** A guest on the way to another table: following the mouse, or waiting for a table to be chosen. */
+  const [moving, setMoving] = useState<(Moving & { guestId: string; dragged: boolean }) | null>(null);
+  const assistant = useRef<AssistantHandle>(null);
 
   const current = loadedPlan(id);
   const plan = current?.plan ?? null;
@@ -126,7 +133,35 @@ export function PlanPage({ id }: { id: string }) {
     }
   }, [selected]);
 
+  function startMove(guestId: string, dragged: boolean) {
+    if (!request || !plan) return;
+    const guestIds = movesWith(request, guestId);
+    setMoving({ guestId, guestIds, dragged, from: plan.assignments[guestId], over: null, offLimits: offLimits(request, guestIds) });
+    if (!dragged) document.querySelector(".floor, .tables")?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }
+
+  function finishMove(tableId: string | null) {
+    setMoving(null);
+    if (!moving || !request || !tableId || tableId === moving.from || moving.offLimits.has(tableId)) return;
+    assistant.current?.act([{ type: "seat", guestIds: [moving.guestId], tableId }], `Seat ${whoAre(moving.guestIds, request)} at ${tableName(tableId)}`);
+  }
+
+  const { grab, label: dragLabel } = useGuestDrag({
+    onStart: (guestId) => startMove(guestId, true),
+    onOver: (over) => setMoving((m) => m && { ...m, over }),
+    onEnd: finishMove,
+  });
+
+  const choosing = !!moving && !moving.dragged;
+  useEffect(() => {
+    if (!choosing) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMoving(null);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [choosing]);
+
   function clearSelection() {
+    setMoving(null);
     setSelected(null);
     setFound(null);
     setFocus(null);
@@ -240,10 +275,23 @@ export function PlanPage({ id }: { id: string }) {
     go(links.plan(resetDemo(id).id));
   }
 
+  function unpin(guestId: string) {
+    const pinned = movesWith(request!, guestId).filter((g) => request!.guests.find((x) => x.id === g)?.locked);
+    assistant.current?.act([{ type: "unpin", guestIds: pinned }], `Let ${whoAre(pinned, request!)} be moved again`);
+  }
+
   function select(tid: string) {
+    if (moving) {
+      if (!moving.offLimits.has(tid)) finishMove(tid);
+      return;
+    }
     setFound(null);
     setSelected((now) => (now === tid ? null : tid));
   }
+
+  const mover = moving && whoAre(moving.guestIds, request);
+  const overTable = moving?.over && moving.over !== moving.from ? views.find((v) => v.id === moving.over) : undefined;
+  const free = overTable ? overTable.capacity - overTable.guests.length : 0;
 
   const focusButton = (need: Need) =>
     plan &&
@@ -378,7 +426,7 @@ export function PlanPage({ id }: { id: string }) {
           count={request.tables.length}
           description={
             plan ? (
-              "Select a table to see who sits there."
+              "Select a table, or drag a guest to another one."
             ) : (
               <>
                 Every chair is empty. Choose <b>Seat everyone</b> to fill the hall.
@@ -419,8 +467,18 @@ export function PlanPage({ id }: { id: string }) {
             </>
           }
         >
+          {choosing && (
+            <div className="choosing" role="status">
+              <p>
+                <b>Choose a table for {mover}.</b> Faded tables aren't possible.
+              </p>
+              <button type="button" className="btn" onClick={() => setMoving(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
           {look === "list" ? (
-            <TableList tables={views} selected={selected} onSelect={select} />
+            <TableList tables={views} selected={selected} onSelect={select} closed={moving?.offLimits} />
           ) : (
             <>
               <FloorView
@@ -434,6 +492,8 @@ export function PlanPage({ id }: { id: string }) {
                 planKey={plan?.version}
                 changesOnly={plan?.mode === "incremental"}
                 onSelect={select}
+                onGrab={plan && !working ? grab : undefined}
+                moving={moving}
               />
               <ul className="legend" aria-label="Key">
                 {focus ? (
@@ -487,6 +547,9 @@ export function PlanPage({ id }: { id: string }) {
                 tableName={(tid) => shortName(tableName(tid))}
                 printHref={links.print(id, { sheets: "cards", table: selectedView.id })}
                 onClose={() => setSelected(null)}
+                onGrab={plan && !working ? grab : undefined}
+                onMove={plan && !working ? (g) => startMove(g, false) : undefined}
+                onUnpin={plan && !working ? unpin : undefined}
               />
             ) : moves.length > 0 ? (
               <section className="moves">
@@ -523,6 +586,7 @@ export function PlanPage({ id }: { id: string }) {
 
       {plan && (
         <Assistant
+          ref={assistant}
           eventId={id}
           working={working}
           onChange={runQuietly}
@@ -531,6 +595,19 @@ export function PlanPage({ id }: { id: string }) {
             setFound(gid ?? null);
           }}
         />
+      )}
+
+      {moving?.dragged && (
+        <div ref={dragLabel} className={`draglabel${overTable && moving.offLimits.has(overTable.id) ? " draglabel--no" : ""}`} aria-hidden="true">
+          <b>{mover}</b>
+          {overTable ? (
+            <span>
+              {overTable.name}: {moving.offLimits.get(overTable.id) ?? (free >= moving.guestIds.length ? `${free} seats free` : "others will make room")}
+            </span>
+          ) : (
+            <span>Drop on a table</span>
+          )}
+        </div>
       )}
 
       {dialog === "add" && (

@@ -1,6 +1,6 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { askAssistant } from "../api/client";
-import type { Plan, SolveRequest } from "../api/types";
+import type { AssistantAction, Plan, SolveRequest } from "../api/types";
 import { applyActions, examples, questionFor, whatHappened, whyNot } from "../lib/assistant";
 import { getEvent, requestOf } from "../lib/events";
 import { backTo, repairing } from "../lib/plan";
@@ -15,6 +15,12 @@ interface Props {
   /** Solve a changed guest list. Rejects when the service can't be reached. */
   onChange: (label: string, list: SolveRequest, build: (clean: SolveRequest) => SolveRequest) => Promise<Attempt>;
   onShow: (tableId: string, guestId?: string) => void;
+  ref?: Ref<AssistantHandle>;
+}
+
+export interface AssistantHandle {
+  /** Make a change that was shown rather than told, such as a guest dragged to another table. */
+  act: (actions: AssistantAction[], said: string) => void;
 }
 
 interface Turn {
@@ -43,7 +49,7 @@ function savedAloud(): boolean {
 }
 
 /** Say or type what the plan should do. Every change goes through the same checked solve as the buttons. */
-export function Assistant({ eventId, working, onChange, onShow }: Props) {
+export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -68,6 +74,10 @@ export function Assistant({ eventId, working, onChange, onShow }: Props) {
     [],
   );
 
+  useImperativeHandle(ref, () => ({
+    act: (actions, said) => void turn(said, () => makeChange(actions, said)),
+  }));
+
   if (!current) return null;
 
   function answer(reply: string, spoken: boolean) {
@@ -77,15 +87,20 @@ export function Assistant({ eventId, working, onChange, onShow }: Props) {
 
   async function send(message: string, spoken = false) {
     message = message.trim();
-    if (!message || busy) return;
+    if (!message) return;
+    const history = turns.slice(-6);
+    await turn(message, () => (UNDO.test(message) ? takeBack() : carryOut(message, history)), spoken);
+  }
+
+  async function turn(message: string, work: () => Promise<string>, spoken = false) {
+    if (busy) return;
     hush();
     setText("");
     setOpen(true);
-    const history = turns.slice(-6);
     setTurns((t) => [...t, { role: "user", text: message }]);
     setThinking(true);
     try {
-      answer(UNDO.test(message) ? await takeBack() : await carryOut(message, history), spoken);
+      answer(await work(), spoken);
     } catch (e) {
       answer(errorText(e), spoken);
     } finally {
@@ -100,15 +115,19 @@ export function Assistant({ eventId, working, onChange, onShow }: Props) {
       if (asked.show) onShow(asked.show.tableId, asked.show.guestId);
       return asked.reply;
     }
+    return makeChange(asked.actions, message);
+  }
+
+  async function makeChange(actions: AssistantAction[], said: string): Promise<string> {
     const event = getEvent(eventId)!;
-    if (event.rules && !event.rules.warmSeats && asked.actions.every((a) => a.type === "need" && a.need === "warm")) {
+    if (event.rules && !event.rules.warmSeats && actions.every((a) => a.type === "need" && a.need === "warm")) {
       return "Warm seats are turned off for this event. Turn them on under Edit event, then ask again.";
     }
     for (let attempt = 1; ; attempt++) {
       // A guest may have replied in the meantime, so start from what is here now.
       const before = loadedPlan(eventId)!;
       const own = requestOf(getEvent(eventId)!);
-      const change = applyActions(own, asked.actions);
+      const change = applyActions(own, actions);
       const done = await onChange("Making that change.", change.list, (clean) => ({
         ...repairing(clean, before.plan),
         ...(change.seekWarmth.length ? { seekWarmth: change.seekWarmth } : {}),
@@ -116,10 +135,10 @@ export function Assistant({ eventId, working, onChange, onShow }: Props) {
       if (done.result.status === "CONFLICT" && attempt === 1 && (await refreshPlan(eventId))) continue;
       const plan = done.result.plan;
       if (done.result.status !== "SOLVED" || !plan) return whyNot(done);
-      setUndo({ list: own, plan: before.plan, version: plan.version, said: message });
+      setUndo({ list: own, plan: before.plan, version: plan.version, said });
       const first = [...change.about].find((g) => plan.assignments[g]);
       if (first) onShow(plan.assignments[first], change.about.size === 1 ? first : undefined);
-      return whatHappened(asked.actions, change, before, { request: done.request, plan });
+      return whatHappened(actions, change, before, { request: done.request, plan });
     }
   }
 

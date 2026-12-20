@@ -143,3 +143,56 @@ it("explains a blocked microphone and a service that can't be reached", async ()
   expect(await screen.findByText(/seating service isn't answering/)).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText("Tell the assistant what to change")).toHaveValue(""));
 });
+
+const moved = () => solved({ version: 2, mode: "incremental", assignments: { G0003: "T10", G0010: "T03" }, moved: [{ guestId: "G0003", from: "T31", to: "T10" }] });
+
+it("moves a guest to the table they are dropped on", async () => {
+  let under = "T31";
+  document.elementFromPoint = () => screen.getByTestId(`table-${under}`);
+  solve.mockResolvedValueOnce(moved());
+  const seat = screen.getByTestId("seat-G0003");
+  fireEvent.pointerDown(seat, { button: 0, clientX: 10, clientY: 300 });
+  fireEvent.pointerMove(window, { clientX: 12, clientY: 300 });
+  expect(screen.queryByText("Drop on a table")).not.toBeInTheDocument();
+  fireEvent.pointerMove(window, { clientX: 60, clientY: 300 });
+  expect(screen.getByText("Drop on a table")).toBeInTheDocument();
+  under = "T10";
+  fireEvent.pointerMove(window, { clientX: 90, clientY: 300 });
+  expect(screen.getByTestId("table-T10")).toHaveClass("table--over");
+  fireEvent.pointerUp(window, { clientX: 90, clientY: 300 });
+
+  expect(await screen.findByText(/Vikram Sharma is at Table 10 now/)).toBeInTheDocument();
+  expect(solve.mock.calls[1][0].guests.find((g) => g.id === "G0003")).toMatchObject({ locked: true, tableId: "T10" });
+  expect(ask).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+  expect(document.body).not.toHaveClass("is-dragging");
+
+  solve.mockResolvedValueOnce(solved({ version: 3, mode: "incremental", assignments: { G0003: "T10", G0010: "T03" } }));
+  fireEvent.click(screen.getByRole("button", { name: /Let Vikram Sharma be moved again/ }));
+  expect(await screen.findByText(/can be moved again when the plan needs it/)).toBeInTheDocument();
+  expect(solve.mock.calls[2][0].guests.find((g) => g.id === "G0003")!.locked).toBeUndefined();
+});
+
+it("drops nobody on Escape, and leaves a finger free to scroll", () => {
+  document.elementFromPoint = () => screen.getByTestId("table-T10");
+  const seat = screen.getByTestId("seat-G0003");
+  fireEvent.pointerDown(seat, { button: 0, clientX: 10, clientY: 300 });
+  fireEvent.pointerMove(window, { clientX: 90, clientY: 300 });
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.pointerUp(window, { clientX: 90, clientY: 300 });
+  expect(screen.queryByText("Drop on a table")).not.toBeInTheDocument();
+  fireEvent(seat, Object.assign(new MouseEvent("pointerdown", { bubbles: true, button: 0 }), { pointerType: "touch" }));
+  fireEvent.pointerMove(window, { clientX: 200, clientY: 300 });
+  expect(document.body).not.toHaveClass("is-dragging");
+  expect(solve).toHaveBeenCalledTimes(1);
+});
+
+it("moves a guest without dragging", async () => {
+  solve.mockResolvedValueOnce(moved());
+  fireEvent.click(screen.getByTestId("table-T31"));
+  fireEvent.click(screen.getByRole("button", { name: "Move Vikram Sharma" }));
+  expect(screen.getByText(/Choose a table for the Sharma family/)).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId("table-T10"));
+  expect(await screen.findByText(/Vikram Sharma is at Table 10 now/)).toBeInTheDocument();
+  expect(screen.queryByText(/Choose a table/)).not.toBeInTheDocument();
+});

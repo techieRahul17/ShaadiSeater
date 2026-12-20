@@ -137,7 +137,7 @@ Turns what the planner said into seating changes. It changes nothing itself: the
 ```
 
 ```json
-{ "reply": "", "actions": [{ "type": "seat", "guestIds": ["G0010", "G0011"], "tableId": "T10" }], "show": null, "engine": "bedrock" }
+{ "reply": "", "actions": [{ "type": "seat", "guestIds": ["G0010", "G0011"], "tableId": "T10" }], "show": null, "engine": "bedrock", "model": "global.anthropic.claude-opus-5-5" }
 ```
 
 Either `actions` has something to do, or `reply` has an answer or a question to read out. `show` may name a `tableId` and `guestId` to point at.
@@ -152,4 +152,4 @@ Either `actions` has something to do, or `reply` has an answer or a question to 
 | `attendance` | `guestIds`, `coming` |
 | `add_guests` | `family`, `names` |
 
-`engine` is `bedrock`, or `basic` when Bedrock could not be reached and a small built-in reader answered instead. Only ids from the request are ever returned. The response is `400` if the message is missing or longer than 500 characters.
+`engine` is `bedrock`, or `basic` when Bedrock could not be reached and a small built-in reader answered instead. `model` names the model that answered; with `basic`, `tried` lists each model and its AWS error code. Only ids from the request are ever returned. The response is `400` if the message is missing or longer than 500 characters.
