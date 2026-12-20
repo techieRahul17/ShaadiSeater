@@ -47,6 +47,17 @@ const REACH = 56; // everything a table draws fits in this radius
 const PITCH = 124; // distance between the two closest tables
 const WALL = 34; // strip for the door and the fireplace
 
+/** Which wall the fire is on, seen with the door at the top. A fire at the back warms the whole last row. */
+export function fireWall(tables: TableView[]): "back" | "left" | "right" | null {
+  const fire = tables.filter((t) => t.zone === "fireplace");
+  if (fire.length === 0) return null;
+  const last = Math.max(...tables.map((t) => t.y));
+  if (tables.every((t) => (t.y === last) === (t.zone === "fireplace"))) return "back";
+  const xs = tables.map((t) => t.x);
+  if (fire.every((t) => t.x === Math.min(...xs))) return "left";
+  return fire.every((t) => t.x === Math.max(...xs)) ? "right" : "back";
+}
+
 interface Point {
   x: number;
   y: number;
@@ -67,8 +78,10 @@ export function layOut(tables: TableView[], sideways: boolean) {
   const down = (t: TableView) => (sideways ? t.x : t.y);
   const minAcross = Math.min(...tables.map(across));
   const minDown = Math.min(...tables.map(down));
-  const padAcross = REACH + (sideways ? WALL : 8);
-  const padDown = REACH + (sideways ? 8 : WALL);
+  const wall = fireWall(tables);
+  const side = REACH + (wall === "left" || wall === "right" ? WALL : 8);
+  const padAcross = sideways ? REACH + WALL : side;
+  const padDown = sideways ? side : REACH + WALL;
   const at = new Map<string, Point>(
     tables.map((t) => [
       t.id,
@@ -215,11 +228,15 @@ export function FloorView({
   const { at, width, height } = layOut(tables, sideways);
   const axis = sideways ? "y" : "x";
   const door = zoneCentre(tables, at, "door", axis);
-  const fire = zoneCentre(tables, at, "fireplace", axis);
-  const farWall = sideways ? width : height;
+  const fireAt = fireWall(tables);
+  // Turning the room on its side swaps the walls too: the left one is then at the top.
+  const upright = fireAt !== null && (fireAt === "back") === sideways;
+  const fire = zoneCentre(tables, at, "fireplace", upright ? "y" : "x") ?? 0;
+  const fireDepth = fireAt === "left" ? 0 : upright ? width : height;
+  const fireHalf = Math.min(150, fire, (upright ? height : width) - fire);
 
-  const wallLabel = (along: number, depth: number) =>
-    sideways ? `translate(${depth} ${along}) rotate(-90)` : `translate(${along} ${depth})`;
+  const wallLabel = (along: number, depth: number, turned = sideways) =>
+    turned ? `translate(${depth} ${along}) rotate(-90)` : `translate(${along} ${depth})`;
 
   function onKey(e: KeyboardEvent, id: string) {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -253,14 +270,14 @@ export function FloorView({
           </text>
         </g>
       )}
-      {fire !== null && (
+      {fireAt && (
         <g>
           <path
             className="wall wall--fire"
-            transform={sideways ? `matrix(0 1 1 0 ${farWall} ${fire})` : `translate(${fire} ${farWall})`}
-            d="M-150-2H150"
+            transform={upright ? `matrix(0 1 1 0 ${fireDepth} ${fire})` : `translate(${fire} ${fireDepth})`}
+            d={`M${-fireHalf} ${fireAt === "left" ? 2 : -2}H${fireHalf}`}
           />
-          <text className="wall__label wall__label--fire" transform={wallLabel(fire, farWall - 12)}>
+          <text className="wall__label wall__label--fire" transform={wallLabel(fire, fireAt === "left" ? (upright ? 18 : 20) : fireDepth - 12, upright)}>
             Fireplace
           </text>
         </g>

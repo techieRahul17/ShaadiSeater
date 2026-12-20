@@ -50,8 +50,9 @@ describe("WhatsApp messages", () => {
 
   it("writes the event, and a link that opens on the family", () => {
     const text = messageFor(event, "e-1", find("family:P1"));
-    expect(text).toContain("Namaste Sharma family,");
-    expect(text).toContain("your seats are ready for *Asha & Rohan* on Sun 14 Feb 2027 at Banquet hall, Mumbai");
+    expect(text).toContain("Namaste *Sharma family*,");
+    expect(text).toContain("Your seats are ready");
+    expect(text).toContain("\u2728 *Asha & Rohan*\n\u{1F4C5} Sun 14 Feb 2027\n\u{1F4CD} Banquet hall, Mumbai\n\n");
     const link = text.match(/http\S+/)![0];
     expect(parseRoute(new URL(link).hash)).toMatchObject({ page: "seat", id: "e-1" });
     expect(new URL(link).hash).toBe("#/events/e-1/seat?family=P1");
@@ -65,14 +66,15 @@ describe("WhatsApp messages", () => {
 
   it("leaves out details the event doesn't have", () => {
     const text = messageFor({ name: "Sangeet", date: "", venue: "", city: "" }, "e", oneGuest(views, "A")!);
-    expect(text).toContain("Namaste Asha Sharma,");
-    expect(text).toContain("your seat is ready for *Sangeet*. Find");
+    expect(text).toContain("Namaste *Asha Sharma*,");
+    expect(text).toContain("Your seat is ready");
+    expect(text).toContain("\u2728 *Sangeet*\n\n*Find");
   });
 
   it("survives names with symbols and any language in the link", () => {
     const message = messageFor({ ...event, name: "\u0936\u093e\u0926\u0940 & *Sons* #1" }, "e", find("guest:D"));
     const url = new URL(whatsappUrl(message));
-    expect(url.origin).toBe("https://wa.me");
+    expect(url.origin).toBe("https://api.whatsapp.com");
     expect(url.hash).toBe("");
     expect(url.searchParams.get("text")).toBe(message);
     expect(message).toContain("*\u0936\u093e\u0926\u0940 & Sons #1*");
@@ -80,7 +82,7 @@ describe("WhatsApp messages", () => {
 
   it("sends groups and friends to the page where they type their own name", () => {
     expect(groupMessage(event, "e")).toMatch(/\/seat\n/);
-    expect(guestMessage("Asha & Rohan", "e", "10")).toMatch(/^I'm at table 10 at \*Asha & Rohan\*\.[\s\S]*\/seat$/);
+    expect(guestMessage("Asha & Rohan", "e", "10")).toMatch(/I'm at \*table 10\* at \*Asha & Rohan\*![\s\S]*\/seat$/);
   });
 
   it("remembers what was sent, and asks again only when that family's table changed", () => {
@@ -115,7 +117,9 @@ describe("WhatsApp messages", () => {
       ["Sharma family", 0, 1, 1],
     ]);
     const text = askMessage(event, "e-1", asked[0]);
-    expect(text).toContain("are you coming to *Asha & Rohan* on Sun 14 Feb 2027");
+    expect(text).toContain("Who will be joining us?");
+    expect(askMessage({ ...event, type: "Wedding", time: "19:00" }, "e-1", asked[0])).toMatch(/joyfully invite[\s\S]*Sun 14 Feb 2027, 7:00 pm onwards[\s\S]*blessings/);
+    expect(askMessage(event, "e-1", asked[0], true)).toContain("A gentle reminder");
     expect(text).toContain("#/events/e-1/seat?family=P2");
   });
 });

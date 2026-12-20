@@ -13,6 +13,15 @@ describe("buildTables", () => {
     expect(stepFreeOf(DEFAULT_HALL)).toEqual([4, 5, 12, 13, 20, 21, 28, 29, 36, 37]);
   });
 
+  it("warms the hall column by column when the fire is on a side wall", () => {
+    const left = buildTables({ ...DEFAULT_HALL, heat: "left" });
+    expect(left.slice(8, 16).map((t) => t.warmth)).toEqual([10, 9, 8, 7, 5, 4, 3, 2]);
+    expect(left.filter((t) => t.zone === "fireplace").map((t) => t.id)).toEqual(["T01", "T09", "T17", "T25", "T33"]);
+    const right = buildTables({ ...DEFAULT_HALL, heat: "right", rowWarmth: [0, 0, 0, 0, 0, 0, 0, 9] });
+    expect(right.filter((t) => t.warmth === 9).map((t) => t.id)).toEqual(["T08", "T16", "T24", "T32", "T40"]);
+    expect(right.filter((t) => t.zone === "fireplace")).toHaveLength(5);
+  });
+
   it("uses hand-set warmth and access", () => {
     const hall: HallPlan = { groups: [{ seats: 8, tables: 6 }], entrance: "left", heat: "even", rowWarmth: [1, 9], stepFree: [6] };
     const tables = buildTables(hall);
@@ -21,8 +30,8 @@ describe("buildTables", () => {
   });
 
   it.each([1, 2, 3, 7, 12, 100, 300])("gives %i tables unique places and valid values", (count) => {
-    for (const entrance of ["left", "centre", "right"] as const) {
-      const tables = buildTables({ groups: [{ seats: 10, tables: count }], entrance, heat: "fireplace" });
+    for (const [entrance, heat] of [["left", "fireplace"], ["centre", "left"], ["right", "right"], ["left", "left"]] as const) {
+      const tables = buildTables({ groups: [{ seats: 10, tables: count }], entrance, heat });
       expect(new Set(tables.map((t) => t.id)).size).toBe(count);
       expect(new Set(tables.map((t) => `${t.x},${t.y}`)).size).toBe(count);
       expect(tables.every((t) => t.warmth! >= 0 && t.warmth! <= 10)).toBe(true);

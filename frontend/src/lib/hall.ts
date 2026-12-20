@@ -10,8 +10,9 @@ export interface TableGroup {
 export interface HallPlan {
   groups: TableGroup[];
   entrance: "left" | "centre" | "right";
-  heat: "fireplace" | "even";
-  /** Set once the planner has edited the warmth of a row by hand. */
+  /** "fireplace" is the back wall, opposite the door. Left and right are as seen on the plan. */
+  heat: "fireplace" | "left" | "right" | "even";
+  /** Set once the planner has edited the warmth of a row by hand, or of a column when the fire is at the side. */
   rowWarmth?: number[];
   /** Table numbers a wheelchair can reach. Unset means the middle aisle. */
   stepFree?: number[];
@@ -35,16 +36,28 @@ export function shapeOf(count: number): { columns: number; rows: number } {
   return { columns, rows: Math.ceil(count / columns) };
 }
 
-export function defaultRowWarmth(rows: number, heat: HallPlan["heat"]): number[] {
-  return Array.from({ length: rows }, (_, r) => {
-    if (heat === "even") return rows > 1 && r === 0 ? 4 : 7;
-    return rows === 1 ? 7 : Math.round(2 + (8 * r) / (rows - 1));
+export const HEATING: Record<HallPlan["heat"], string> = {
+  fireplace: "Fireplace at the back",
+  left: "Fireplace on the left",
+  right: "Fireplace on the right",
+  even: "Evenly heated",
+};
+
+/** With the fire on a side wall, warmth changes from column to column instead of row to row. */
+export const warmsBy = (hall: HallPlan): "row" | "column" => (hall.heat === "left" || hall.heat === "right" ? "column" : "row");
+
+function defaultWarmth(lines: number, heat: HallPlan["heat"]): number[] {
+  const steps = Array.from({ length: lines }, (_, i) => {
+    if (heat === "even") return lines > 1 && i === 0 ? 4 : 7;
+    return lines === 1 ? 7 : Math.round(2 + (8 * i) / (lines - 1));
   });
+  return heat === "left" ? steps.reverse() : steps;
 }
 
-export function rowWarmthOf(hall: HallPlan): number[] {
-  const { rows } = shapeOf(tableCount(hall));
-  return defaultRowWarmth(rows, hall.heat).map((w, r) => hall.rowWarmth?.[r] ?? w);
+/** The warmth of each row, or of each column when the fire is at the side. */
+export function warmthOf(hall: HallPlan): number[] {
+  const { rows, columns } = shapeOf(tableCount(hall));
+  return defaultWarmth(warmsBy(hall) === "row" ? rows : columns, hall.heat).map((w, i) => hall.rowWarmth?.[i] ?? w);
 }
 
 /** The two columns either side of the middle aisle. */
@@ -60,11 +73,13 @@ export function stepFreeOf(hall: HallPlan): number[] {
   return (hall.stepFree ?? defaultStepFree(count)).filter((n) => n <= count);
 }
 
-/** Lay the tables out in rows from the door to the fireplace, and work out warmth, zone and access. */
+/** Lay the tables out in rows from the door to the far wall, and work out warmth, zone and access. */
 export function buildTables(hall: HallPlan): Table[] {
   const sizes = hall.groups.flatMap((g) => Array<number>(g.tables).fill(g.seats));
   const { columns, rows } = shapeOf(sizes.length);
-  const warmth = rowWarmthOf(hall);
+  const warmth = warmthOf(hall);
+  const bySide = warmsBy(hall) === "column";
+  const fireAt = { fireplace: rows - 1, left: 0, right: columns - 1, even: -1 }[hall.heat];
   const stepFree = new Set(stepFreeOf(hall));
   const firstRow = Math.min(columns, sizes.length);
   const doorWidth = Math.max(1, Math.ceil(firstRow / 3));
@@ -73,14 +88,16 @@ export function buildTables(hall: HallPlan): Table[] {
   return sizes.map((capacity, i) => {
     const row = Math.floor(i / columns);
     const column = i % columns;
+    const line = bySide ? column : row;
+    const byFire = (bySide ? columns : rows) > 1 && line === fireAt;
     const byDoor = row === 0 && column >= doorStart && column < doorStart + doorWidth;
     return {
       id: `T${String(i + 1).padStart(digits, "0")}`,
       name: `Table ${i + 1}`,
       capacity,
-      warmth: Math.max(0, warmth[row] - (byDoor ? 1 : 0)),
+      warmth: Math.max(0, warmth[line] - (byDoor ? 1 : 0)),
       accessible: stepFree.has(i + 1),
-      zone: byDoor ? "door" : hall.heat === "fireplace" && rows > 1 && row === rows - 1 ? "fireplace" : "hall",
+      zone: byDoor ? "door" : byFire ? "fireplace" : "hall",
       x: 2 + column * 3,
       y: 2 + row * 3,
     };

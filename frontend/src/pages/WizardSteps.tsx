@@ -1,10 +1,12 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { Guest, Party } from "../api/types";
+import { type AddBy, AddByTabs, GuestForm } from "../components/GuestForm";
 import { GuestUpload, type Upload } from "../components/GuestUpload";
 import { Alert, Facts, Icon, Panel, Status } from "../components/ui";
 import { EFFORTS, EVENT_TYPES, type Effort, type EventInfo, type Rules, formatDate, placeOf } from "../lib/events";
+import { type Draft, countOf } from "../lib/familyForm";
 import type { GuestCounts } from "../lib/guestList";
-import { type HallPlan, MAX_TABLES, buildTables, rowWarmthOf, seatCount, shapeOf, stepFreeOf, tableCount } from "../lib/hall";
+import { HEATING, type HallPlan, MAX_TABLES, buildTables, seatCount, shapeOf, stepFreeOf, tableCount, warmsBy, warmthOf } from "../lib/hall";
 import { warmthColor } from "../lib/plan";
 
 export const STEPS = ["Event details", "Hall and tables", "Guests", "Seating rules", "Review and seat"];
@@ -104,7 +106,9 @@ export function HallStep({ hall, guests, onChange }: { hall: HallPlan; guests: n
   const tables = buildTables(hall);
   const { columns } = shapeOf(tables.length);
   const stepFree = stepFreeOf(hall);
-  const warmth = rowWarmthOf(hall);
+  const warmth = warmthOf(hall);
+  const line = warmsBy(hall);
+  const side = line === "column" ? hall.heat : null;
   // A different number of tables means different rows, so hand-set warmth and access no longer apply.
   const setGroups = (groups: HallPlan["groups"]) =>
     onChange({ groups, ...(tableCount({ ...hall, groups }) !== tables.length && { rowWarmth: undefined, stepFree: undefined }) });
@@ -171,18 +175,23 @@ export function HallStep({ hall, guests, onChange }: { hall: HallPlan; guests: n
                 value={hall.heat}
                 onChange={(e) => onChange({ heat: e.target.value as HallPlan["heat"], rowWarmth: undefined })}
               >
-                <option value="fireplace">Fireplace at the back</option>
-                <option value="even">Evenly heated</option>
+                {Object.entries(HEATING).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </Field>
           </div>
           <details className="more">
-            <summary>Set the warmth of each row</summary>
-            <p className="mut">0 is the coldest and 10 the warmest. Elders sit at 7 or more where possible.</p>
+            <summary>Set the warmth of each {line}</summary>
+            <p className="mut">{line === "column" && "Column 1 is on the left. "}0 is the coldest and 10 the warmest. Elders sit at 7 or more where possible.</p>
             <div className="rows">
               {warmth.map((w, r) => (
                 <label key={r}>
-                  <span>Row {r + 1}</span>
+                  <span>
+                    {line === "row" ? "Row" : "Column"} {r + 1}
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -222,6 +231,7 @@ export function HallStep({ hall, guests, onChange }: { hall: HallPlan; guests: n
       <Panel title="Preview" className="side">
         <div className="preview">
           <span className={`preview__door preview__door--${hall.entrance}`}>Door</span>
+          <div className={`preview__room${side ? ` preview__room--${side}` : ""}`}>
           <div className="preview__grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {tables.map((t, i) => (
               <span
@@ -234,7 +244,8 @@ export function HallStep({ hall, guests, onChange }: { hall: HallPlan; guests: n
               </span>
             ))}
           </div>
-          {hall.heat === "fireplace" && <span className="preview__fire">Fireplace</span>}
+          {hall.heat !== "even" && <span className="preview__fire">Fireplace</span>}
+          </div>
         </div>
         <p className="mut">A blue ring marks a step-free table. Larger circles have more seats.</p>
       </Panel>
@@ -261,19 +272,46 @@ interface GuestsStepProps {
   counts: GuestCounts;
   upload: Upload | null;
   onUpload: (upload: Upload | null) => void;
+  draft: Draft;
+  problems: string[];
+  onDraft: (draft: Draft) => void;
+  onAdd: () => void;
+  onRemove: (id: string) => void;
 }
 
-export function GuestsStep({ guests, parties, counts, upload, onUpload }: GuestsStepProps) {
+export function GuestsStep({ guests, parties, counts, upload, onUpload, draft, problems, onDraft, onAdd, onRemove }: GuestsStepProps) {
+  const [by, setBy] = useState<AddBy>("form");
+  const [all, setAll] = useState(false);
+  const shown = all ? guests : guests.slice(0, SHOWN_GUESTS);
+  const typed = countOf(draft);
+  const existing = useMemo(() => ({ guests, parties }), [guests, parties]);
   const names = new Map(guests.map((g) => [g.id, g.name ?? "Unnamed guest"]));
   const families = new Map(parties.map((p) => [p.id, p.name]));
   const unnamed = guests.filter((g) => !g.name).length;
   return (
     <>
       <Panel title="Guest list">
-        {!upload && guests.length > 0 && (
-          <p className="mut">This event has {plural(guests.length, "guest")}. A new file replaces them all.</p>
+        <AddByTabs by={by} onChange={setBy} />
+        {by === "form" ? (
+          <>
+            <GuestForm existing={existing} draft={draft} problems={problems} onChange={onDraft} />
+            <div className="acts">
+              <button type="button" className="btn btn--primary" disabled={typed === 0} onClick={onAdd}>
+                {typed ? `Add ${plural(typed, "guest")} to the list` : "Add to the list"}
+              </button>
+              <p className="mut" role="status">
+                {guests.length > 0 && `${plural(guests.length, "guest")} on the list so far.`}
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            {!upload && guests.length > 0 && (
+              <p className="mut">This event has {plural(guests.length, "guest")}. A new file replaces them all.</p>
+            )}
+            <GuestUpload upload={upload} onChange={onUpload} />
+          </>
         )}
-        <GuestUpload upload={upload} onChange={onUpload} />
         {unnamed > 0 && (
           <Alert tone="info">
             <p>
@@ -317,10 +355,13 @@ export function GuestsStep({ guests, parties, counts, upload, onUpload }: Guests
                     <th scope="col">Family</th>
                     <th scope="col">Needs</th>
                     <th scope="col">Reply</th>
+                    <th scope="col" className="list__act">
+                      <span className="sr-only">Remove</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {guests.slice(0, SHOWN_GUESTS).map((g) => (
+                  {shown.map((g) => (
                     <tr key={g.id}>
                       <th scope="row">{names.get(g.id)}</th>
                       <td>{families.get(g.partyId ?? "") ?? "-"}</td>
@@ -333,6 +374,11 @@ export function GuestsStep({ guests, parties, counts, upload, onUpload }: Guests
                       <td>
                         <Reply rsvp={g.rsvp} />
                       </td>
+                      <td className="list__act">
+                        <button type="button" className="iconbtn" aria-label={`Remove ${names.get(g.id)} from the list`} title="Remove" onClick={() => onRemove(g.id)}>
+                          <Icon name="close" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -340,7 +386,10 @@ export function GuestsStep({ guests, parties, counts, upload, onUpload }: Guests
             </div>
             {guests.length > SHOWN_GUESTS && (
               <p className="mut">
-                Showing the first {SHOWN_GUESTS} of {guests.length}.
+                Showing {all ? "all" : `the first ${SHOWN_GUESTS} of`} {guests.length}.{" "}
+                <button type="button" className="link" onClick={() => setAll(!all)}>
+                  {all ? "Show fewer" : "Show all"}
+                </button>
               </p>
             )}
           </Panel>
@@ -440,7 +489,7 @@ export function ReviewStep({ info, hall, rules, counts, toSeat, onEdit }: Review
       ["Tables", hall.groups.map((g) => `${g.tables} with ${plural(g.seats, "seat")}`).join(", ")],
       ["Seats", seatCount(hall)],
       ["Step-free tables", stepFreeOf(hall).length],
-      ["Heating", hall.heat === "fireplace" ? "Fireplace at the back" : "Evenly heated"],
+      ["Heating", HEATING[hall.heat]],
     ],
     [
       ["To seat", plural(toSeat, "guest")],

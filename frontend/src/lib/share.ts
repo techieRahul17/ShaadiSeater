@@ -99,49 +99,87 @@ export function whoIsIn(to: Recipient): string {
   return to.guests.length === 1 ? host : `${host} and ${to.guests.length - 1} more`;
 }
 
-type Details = Pick<EventInfo, "name" | "date" | "venue" | "city">;
+type Details = Pick<EventInfo, "name" | "date" | "venue" | "city"> & Partial<Pick<EventInfo, "type" | "time">>;
 
 /** WhatsApp shows text between asterisks in bold, so a name must not bring its own. */
 const bold = (text: string) => `*${text.replace(/\*/g, "").trim()}*`;
 
-function occasion(event: Details): string {
-  const place = [event.venue, event.city].filter(Boolean).join(", ");
-  return `${bold(event.name)}${event.date ? ` on ${formatDate(event.date)}` : ""}${place ? ` at ${place}` : ""}`;
+/** "19:00" as people say it: 7:00 pm. */
+export function clockTime(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
+
+/** What, when and where, one to a line. Anything the event doesn't have is left out. */
+function occasion(event: Details): string {
+  const when = [event.date && formatDate(event.date), event.time && `${clockTime(event.time)} onwards`].filter(Boolean).join(", ");
+  const where = [event.venue, event.city].filter(Boolean).join(", ");
+  return [`\u2728 ${bold(event.name)}`, event.date && `\u{1F4C5} ${when}`, where && `\u{1F4CD} ${where}`].filter(Boolean).join("\n");
+}
+
+const INVITATIONS: Record<string, [invite: string, close: string]> = {
+  Wedding: [
+    "Together with our families, we joyfully invite you to celebrate this special day with us.",
+    "Your presence and blessings will make our day complete. \u{1F338}",
+  ],
+  "Sangeet or mehndi": [
+    "Join us for an evening of music, dance and henna! It won't be the same without you.",
+    "Bring your best moves. We can't wait to celebrate with you! \u{1F3B6}",
+  ],
+  Reception: [
+    "With great joy, we invite you to our reception, for an evening of good food and good company.",
+    "Your presence and blessings will mean the world to us. \u{1F338}",
+  ],
+};
+const ANY_EVENT: [string, string] = ["We would be delighted to have you with us.", "We look forward to welcoming you. \u{1F338}"];
+
+const hello = (name: string) => `\u{1F64F} Namaste ${bold(politeName(name))},`;
 
 /** The message itself never names a table: the link does, so an old message can't send anyone to the wrong one. */
 export function messageFor(event: Details, id: string, to: Recipient): string {
-  const family = "family" in to.link;
+  const seats = to.guests.length > 1 ? "seats are" : "seat is";
   return [
-    `Namaste ${politeName(to.name)},`,
+    hello(to.name),
     to.moved
-      ? `there has been a small change to the seating for ${occasion(event)}. Please check your table again:`
-      : `your ${family && to.guests.length > 1 ? "seats are" : "seat is"} ready for ${occasion(event)}. Find your table here:`,
-    guestUrl(id, to.link),
-    "The link always shows your latest table.",
+      ? "There has been a small change to the seating, and we want you to find the right table."
+      : `Your ${seats} ready, and we can't wait to celebrate with you!`,
+    occasion(event),
+    `${bold(to.moved ? "See your new table here:" : "Find your table here:")}\n${guestUrl(id, to.link)}`,
+    "Please keep this link handy. It always shows your latest table. \u{1F338}",
   ].join("\n\n");
 }
 
-/** The same link asks for the answer first, then shows the seats. */
-export function askMessage(event: Details, id: string, to: Recipient): string {
+/** An invitation. The same link asks for the answer first, then shows the seats. */
+export function askMessage(event: Details, id: string, to: Recipient, again = false): string {
+  const [invite, close] = INVITATIONS[event.type ?? ""] ?? ANY_EVENT;
   return [
-    `Namaste ${politeName(to.name)},`,
-    `are you coming to ${occasion(event)}? Please tell us ${to.guests.length > 1 ? "who will be there" : "here"}:`,
-    guestUrl(id, to.link),
-    "It takes a few seconds, and your seats are arranged straight away.",
+    hello(to.name),
+    again ? "A gentle reminder: we would love to know if you can join us." : invite,
+    occasion(event),
+    `\u{1F48C} ${bold(to.guests.length > 1 ? "Who will be joining us?" : "Will you join us?")}\nPlease reply here, it takes only a few seconds:\n${guestUrl(id, to.link)}`,
+    close,
   ].join("\n\n");
 }
 
 /** For a family group: the page where everyone types their own name. */
 export const groupMessage = (event: Details, id: string) =>
-  [`The seating for ${occasion(event)} is ready. Type your name to find your table:`, guestUrl(id), "The link always shows the latest plan."].join("\n\n");
+  [
+    "\u{1F64F} Namaste everyone,",
+    "The seating is ready, and we can't wait to celebrate with you!",
+    occasion(event),
+    `${bold("Type your name to find your table:")}\n${guestUrl(id)}`,
+    "The link always shows the latest plan. See you there! \u{1F338}",
+  ].join("\n\n");
 
 /** What a guest sends on to relatives and friends. */
 export const guestMessage = (eventName: string, id: string, table: string) =>
-  [`I'm at table ${table} at ${bold(eventName)}. Find your own seat here:`, guestUrl(id)].join("\n\n");
+  [`\u{1F389} I'm at ${bold(`table ${table}`)} at ${bold(eventName)}!`, `Find your own seat here:\n${guestUrl(id)}`].join("\n\n");
 
-/** Opens WhatsApp with the message written. The sender picks the chat and presses send. */
-export const whatsappUrl = (message: string) => `https://wa.me/?text=${encodeURIComponent(message)}`;
+/**
+ * Opens WhatsApp with the message written. The sender picks the chat and presses send.
+ * The shorter wa.me address replaces every emoji with a question mark on its way here.
+ */
+export const whatsappUrl = (message: string) => `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
 
 // Version 1 kept plan versions. A reply also makes a new version, so tables are compared instead.
 const storageKey = (id: string) => `shaadi-seating.shared.v2.${id}`;

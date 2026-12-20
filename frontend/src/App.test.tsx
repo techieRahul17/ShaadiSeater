@@ -352,6 +352,7 @@ describe("seating plan", () => {
     await screen.findByText("Everyone has a seat.");
     fireEvent.click(button("Add guests"));
     const dialog = screen.getByRole("dialog", { name: "Add guests" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Upload a file" }));
     const input = within(dialog).getByLabelText("Guest list file");
 
     fireEvent.change(input, { target: { files: [file("name,family\nNeel,New\nNeel,New")] } });
@@ -365,6 +366,34 @@ describe("seating plan", () => {
     const sent = solve.mock.calls[1][0];
     expect(sent).toMatchObject({ mode: "incremental", baseVersion: 1 });
     expect(sent.guests.slice(-2).map((g) => g.name)).toEqual(["Neel", "Tara"]);
+  });
+
+  it("adds a family typed into the form", async () => {
+    solve.mockResolvedValueOnce(solved());
+    await openDemo();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+    fireEvent.click(button("Add guests"));
+    const dialog = within(screen.getByRole("dialog", { name: "Add guests" }));
+    const type = (label: string, value: string) => fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+    type("Family or group", "Iyer family");
+    type("Name of person 1", "Lakshmi Iyer");
+    fireEvent.click(dialog.getByRole("button", { name: "Elderly" }));
+    type("Meal for Lakshmi Iyer", "veg");
+    type("Keep Lakshmi Iyer apart from", "Nobody Known");
+    type("Guests with no name yet", "1");
+    fireEvent.click(dialog.getByRole("button", { name: "Seat 2 guests" }));
+    expect(dialog.getByText("Keep apart: Nobody Known isn't on the guest list.")).toBeInTheDocument();
+    expect(solve).toHaveBeenCalledTimes(1);
+
+    type("Keep Lakshmi Iyer apart from", "");
+    solve.mockResolvedValueOnce(solved({ mode: "incremental", version: 2, newlySeated: ["a", "b"], stats: { ...plan().stats, seated: 390 } }));
+    fireEvent.click(dialog.getByRole("button", { name: "Seat 2 guests" }));
+    expect(await screen.findByText("2 more seated, only 0 moved.")).toBeInTheDocument();
+    const [lakshmi, guest] = solve.mock.calls[1][0].guests.slice(-2);
+    expect(lakshmi).toMatchObject({ name: "Lakshmi Iyer", elderly: true, meal: "veg", rsvp: "yes" });
+    expect(guest.name).toBeUndefined();
+    expect(guest.partyId).toBe(lakshmi.partyId);
   });
 });
 
@@ -385,7 +414,8 @@ describe("create event", () => {
     next();
 
     next();
-    expect(screen.getByText(/Choose a guest list/)).toBeInTheDocument();
+    expect(screen.getByText(/Add at least one guest/)).toBeInTheDocument();
+    fireEvent.click(button("Upload a file"));
     fireEvent.change(screen.getByLabelText("Guest list file"), { target: { files: [file(template)] } });
     expect(await screen.findByText("10 guests read with no errors.")).toBeInTheDocument();
     next();
@@ -517,7 +547,7 @@ describe("guest QR code", () => {
     fireEvent.click(button(/Ravi Rao/));
     expect(screen.getByText("Welcome, Ravi")).toBeInTheDocument();
     const share = screen.getByRole("link", { name: "Share with family and friends" }).getAttribute("href")!;
-    expect(new URL(share).searchParams.get("text")).toContain("I'm at table 1");
+    expect(new URL(share).searchParams.get("text")).toContain("at *table 1*");
     fireEvent.click(button("See the whole family"));
     expect(screen.getByRole("heading", { name: "Rao family" })).toBeInTheDocument();
 
@@ -585,7 +615,7 @@ describe("guest QR code", () => {
     const dialog = screen.getByRole("dialog", { name: "WhatsApp" });
     // The demo still has guests to hear from, so it starts with the question.
     const ask = within(dialog).getAllByRole("link", { name: /^Ask .* on WhatsApp$/ })[0];
-    expect(new URL(ask.getAttribute("href")!).searchParams.get("text")).toContain("are you coming to *Demo wedding*");
+    expect(new URL(ask.getAttribute("href")!).searchParams.get("text")).toContain("*Demo wedding*");
     fireEvent.click(within(dialog).getByRole("button", { name: "Send seats" }));
     const send = within(dialog).getByRole("link", { name: "Send to Sharma family on WhatsApp" });
     const text = new URL(send.getAttribute("href")!).searchParams.get("text")!;

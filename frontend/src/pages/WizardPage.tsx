@@ -4,6 +4,7 @@ import type { Upload } from "../components/GuestUpload";
 import { Shell } from "../components/Shell";
 import { Alert, PageHeader } from "../components/ui";
 import { DEFAULT_RULES, type EventInfo, type Rules, type StoredEvent, newEventId, requestOf, saveEvent } from "../lib/events";
+import { type Draft, isStarted, newDraft, readFamily, withoutGuest } from "../lib/familyForm";
 import { countGuests } from "../lib/guestList";
 import { DEFAULT_HALL, type HallPlan, MAX_TABLES, buildTables, seatCount, stepFreeOf, tableCount } from "../lib/hall";
 import { forgetPlan } from "../lib/plans";
@@ -29,6 +30,8 @@ export function WizardPage({ event }: { event?: StoredEvent }) {
     return { guests: request?.guests ?? [], parties: request?.parties ?? [] };
   });
   const [upload, setUpload] = useState<Upload | null>(null);
+  const [draft, setDraft] = useState<Draft>(newDraft);
+  const [draftProblems, setDraftProblems] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const counts = useMemo(() => countGuests(list.guests, list.parties), [list]);
@@ -55,13 +58,28 @@ export function WizardPage({ event }: { event?: StoredEvent }) {
     if (which === 1 && tableCount(hall) > MAX_TABLES) return `An event can have up to ${MAX_TABLES} tables.`;
     if (which === 2) {
       if (upload?.list.problems.length) return "Fix the problems in the file first.";
-      if (toSeat === 0) return "Choose a guest list with at least one guest to seat.";
+      if (isStarted(draft)) return "You started typing a family. Add them to the list, or clear the form.";
+      if (toSeat === 0) return "Add at least one guest to seat.";
     }
     return null;
   }
 
+  /** Move the typed family on to the list. */
+  function addDraft(): boolean {
+    const { problems, ...added } = readFamily(draft, list);
+    setDraftProblems(problems);
+    if (problems.length) return false;
+    setError(null);
+    setList({ guests: [...list.guests, ...added.guests], parties: [...list.parties, ...added.parties] });
+    setUpload(null);
+    setDraft(newDraft());
+    return true;
+  }
+
   function next(e: FormEvent) {
     e.preventDefault();
+    // Nobody should lose a family they typed because they pressed Next instead of Add.
+    if (step === 2 && isStarted(draft) && !upload?.list.problems.length) return addDraft() ? show(3) : undefined;
     if (step < LAST) {
       const problem = problemWith(step);
       return problem ? setError(problem) : show(step + 1);
@@ -93,8 +111,9 @@ export function WizardPage({ event }: { event?: StoredEvent }) {
   function chooseUpload(chosen: Upload | null) {
     setError(null);
     setUpload(chosen);
-    const ready = chosen && chosen.list.problems.length === 0;
-    setList(ready ? { guests: chosen.list.guests, parties: chosen.list.parties } : { guests: [], parties: [] });
+    if (chosen && chosen.list.problems.length === 0) setList({ guests: chosen.list.guests, parties: chosen.list.parties });
+    // Taking a good file away takes its guests away. A file with mistakes never reached the list.
+    else if (!chosen && upload?.list.problems.length === 0) setList({ guests: [], parties: [] });
   }
 
   const pages: [string, ReactNode][] = [
@@ -104,8 +123,23 @@ export function WizardPage({ event }: { event?: StoredEvent }) {
       <HallStep hall={hall} guests={toSeat} onChange={(change) => setHall({ ...hall, ...change })} />,
     ],
     [
-      "Upload the guest list. Families, needs and replies are read from its columns.",
-      <GuestsStep {...list} counts={counts} upload={upload} onUpload={chooseUpload} />,
+      "Type in one family at a time, or upload the whole guest list as a file.",
+      <GuestsStep {...list} counts={counts}
+        upload={upload}
+        onUpload={chooseUpload}
+        draft={draft}
+        problems={draftProblems}
+        onDraft={(next) => {
+          setDraft(next);
+          setDraftProblems([]);
+          setError(null);
+        }}
+        onAdd={addDraft}
+        onRemove={(id) => {
+          setList(withoutGuest(list, id));
+          setUpload(null);
+        }}
+      />,
     ],
     [
       "Rules are always kept. Preferences are followed as far as possible.",

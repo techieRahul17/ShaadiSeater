@@ -3,6 +3,7 @@ import { MealTable } from "../components/Meals";
 import { MEAL_LABELS, countMeals, mealText } from "../lib/meals";
 import { QrCode } from "../components/QrCode";
 import { Flash } from "../components/ui";
+import { fireWall } from "../components/FloorView";
 import { formatDate, getEvent, placeOf } from "../lib/events";
 import { type GuestChip, type IndexEntry, type TableView, seatIndex, shortName, tableViews, warmthColor } from "../lib/plan";
 import { errorText, loadedPlan, restorePlan } from "../lib/plans";
@@ -71,6 +72,7 @@ export function PrintPage({ id, params }: { id: string; params: URLSearchParams 
   const when = [event?.date && formatDate(event.date), (event?.venue || event?.city) && placeOf(event)].filter(Boolean).join(", ");
   const rows = hallRows(views);
   const columns = Math.max(...rows.map((r) => r.length));
+  const fire = fireWall(views);
   const chartPages = chunk(rows, CHART_ROWS);
   const indexPages = chunk(index, INDEX_COLUMNS * INDEX_ROWS);
   const mealPages = chunk(views.filter((t) => t.guests.length > 0), MEAL_ROWS);
@@ -121,7 +123,11 @@ export function PrintPage({ id, params }: { id: string; params: URLSearchParams 
                 )),
               )}
             </div>
-            {p === chartPages.length - 1 && views.some((t) => t.zone === "fireplace") && <p className="sheet__wall">Fireplace</p>}
+            {p === chartPages.length - 1 && fire && (
+              <p className="sheet__wall" style={{ textAlign: fire === "back" ? "center" : fire }}>
+                {fire === "back" ? "Fireplace" : `Fireplace on the ${fire} wall`}
+              </p>
+            )}
             <footer>
               <span>Printed from Shaadi Seating</span>
               <span>{chartPages.length > 1 ? `${footer}, page ${p + 1} of ${chartPages.length}` : footer}</span>

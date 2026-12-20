@@ -41,11 +41,11 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
 - **Proves the repair was worth it.** After a late change, one click plans the same list from scratch without saving it, and shows how many guests each approach moves.
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
-- **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
+- **Takes your own guest list.** Describe the hall, then fill in a short form for each family or upload everyone as a CSV. A mistake in the file is reported with its row number.
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
 - **Shows the cloud at work.** While a plan is made, the page follows the Step Functions workflow live: each step, how long it took, and the parallel searches finishing one by one. A refused list shows the exact step that stopped it.
 - **Moves by hand, too.** Drag a guest, from their seat or the list, onto another table. Their family comes along, tables that can't work are faded with the reason, and the solver repairs the rest of the room around the choice. On a phone, use the Move button.
-- **Asks who is coming.** Each family gets a WhatsApp message with its own link, taps Coming or Not coming, and the seating updates by itself. A cancellation frees the seat and moves nobody else. The planner's page picks up the reply within seconds.
+- **Asks who is coming.** Each family gets a warm WhatsApp invitation, worded for the occasion, with its own link, taps Coming or Not coming, and the seating updates by itself. A cancellation frees the seat and moves nobody else. The planner's page picks up the reply within seconds.
 - **Counts the meals.** Guests choose veg, Jain or non-veg when they reply. The planner sees the totals and the plates for each table, and prints a one-page kitchen sheet or downloads a spreadsheet for the caterers. The counts follow every change to the seating.
 - **Lets guests find their own seat.** One QR code, on screen or on a printed poster. A guest scans it, types their name and sees their table, who sits with them and where it is in the hall. No app, and the code never changes after a late RSVP.
 - **Shares seats on WhatsApp.** Every family gets its own message and a link that opens straight on its seats. After a late change, the families with a new table come first and their message says so. The app never asks for phone numbers.
@@ -78,7 +78,9 @@ Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 att
 
 ![Describing the hall: table sizes, entrance, heating and step-free tables, with a live preview](assets/create-event.png)
 
-Select **Create event** and follow five steps: event details, hall and tables, guests, seating rules, review. The guest list is a CSV with one row per guest. Only `name` is required:
+Select **Create event** and follow five steps: event details, hall and tables, guests, seating rules, review. The fireplace can be on the back, left or right wall, and the warmth of each row or column can be set by hand.
+
+Add guests in either of two ways. **Fill in a form** takes one family at a time, with needs, meals, replies and plus-ones who have no name yet. **Upload a file** takes a CSV with one row per guest, of which only `name` is required:
 
 | Column | Values |
 |---|---|
@@ -271,7 +273,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, guest replies, the assistant, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 263 backend tests and 148 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 263 backend tests and 154 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

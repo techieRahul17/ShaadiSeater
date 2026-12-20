@@ -92,6 +92,9 @@ export function ShareDialog({ event, list, views, mode: first, onClose }: Props)
     return `${"family" in r.link ? `${whoIsIn(r)}, ` : ""}${r.tables.length === 1 ? "table" : "tables"} ${r.tables.join(", ")}${isOpened(r) ? ". Opened in WhatsApp" : ""}`;
   }
 
+  const sample = shown[0];
+  const example = sample && (asking ? askMessage(event, event.id, sample, isOpened(sample)) : messageFor(event, event.id, { ...sample, moved: isNew(sample) }));
+
   const choose = (next: ShareMode) => {
     setMode(next);
     setOnlyLeft(false);
@@ -146,12 +149,23 @@ export function ShareDialog({ event, list, views, mode: first, onClose }: Props)
           <b>{done}</b> of {all.length} {asking ? "replied" : "opened"}
         </p>
       </div>
+      {example && (
+        <details className="more">
+          <summary>See the message for {sample.name}</summary>
+          <p className="bubble">
+            {/* WhatsApp shows *this* in bold, and links in blue. */}
+            {example.split(/(\*[^*\n]+\*|https?:\/\/\S+)/).map((part, i) =>
+              i % 2 === 0 ? part : part.startsWith("*") ? <b key={i}>{part.slice(1, -1)}</b> : <span key={i}>{part}</span>,
+            )}
+          </p>
+        </details>
+      )}
       <ul className="share" aria-label="Families and guests">
         {shown.map((r) => {
           const finished = isDone(r);
           const again = isOpened(r);
           const fresh = isNew(r);
-          const message = asking ? askMessage(event, event.id, r) : messageFor(event, event.id, { ...r, moved: fresh });
+          const message = asking ? askMessage(event, event.id, r, again) : messageFor(event, event.id, { ...r, moved: fresh });
           const verb = asking ? "Ask" : "Send";
           return (
             <li key={r.key} className={finished || again ? "is-done" : undefined}>
