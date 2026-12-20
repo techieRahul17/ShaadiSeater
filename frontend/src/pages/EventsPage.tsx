@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Facts, Flash, Icon, Modal, PageHeader, Panel, Shell, Status } from "../components/ui";
+import { Shell } from "../components/Shell";
+import { Alert, Facts, Flash, Icon, Modal, PageHeader, Panel, Status } from "../components/ui";
 import { type StoredEvent, formatDate, placeOf, removeEvent, requestOf, useEvents, withRules } from "../lib/events";
 import { links } from "../lib/route";
 

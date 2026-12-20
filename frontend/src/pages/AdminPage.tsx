@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CostDialog } from "../components/CostDialog";
-import { Facts, PageHeader, Panel, Shell } from "../components/ui";
+import { Shell } from "../components/Shell";
+import { Facts, PageHeader, Panel } from "../components/ui";
 import { dollars } from "../lib/cost";
 import { links } from "../lib/route";
 import { type Run, allRuns } from "../lib/runs";

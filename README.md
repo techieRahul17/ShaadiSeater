@@ -35,7 +35,7 @@ Then, the night before, another family of six says yes. Planning again from scra
 ## What it does
 
 - **Plans the whole room.** Seats every attending guest while respecting capacity, accessibility, families and keep-apart pairs.
-- **Ask me: run the wedding by voice.** Press the microphone, or type: "Seat Ramesh Chacha's family at table 10", "Suresh Mama and Ramesh Chacha are not talking", "Add two guests to Ramesh Chacha's family", "How many Jain meals do we need?". It matches names to your guest list, asks when two people fit, and says aloud what really happened. The solver checks every rule before anyone moves, and one click undoes it.
+- **Ask me: run the wedding by voice.** A chat in the corner of the plan. Press the microphone, or type: "Seat Ramesh Chacha's family at table 10", "Suresh Mama and Ramesh Chacha are not talking", "Add two guests to Ramesh Chacha's family", "How many Jain meals do we need?". It matches names to your guest list, asks when two people fit, and says aloud what really happened. The solver checks every rule before anyone moves, and one click undoes it.
 - **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
 - **Proves the repair was worth it.** After a late change, one click plans the same list from scratch without saving it, and shows how many guests each approach moves.
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
@@ -49,6 +49,7 @@ Then, the night before, another family of six says yes. Planning again from scra
 - **Shares seats on WhatsApp.** Every family gets its own message and a link that opens straight on its seats. After a late change, the families with a new table come first and their message says so. The app never asks for phone numbers.
 - **Knows what it costs.** A separate admin page lists each run with an estimate of its AWS cost, service by service, worked out from its own Step Functions history and the published Mumbai prices. Planners and guests never see it.
 - **Prints the result.** An A3 seating chart, an A to Z list, a card for each table, a kitchen sheet and a QR poster for the entrance, plus a spreadsheet for the caterers.
+- **Looks right day and night.** Light and dark themes on every page, phones included. It follows the device until you choose with the button in the top bar, and printed sheets always stay white.
 - **Protects shared work.** Plans are versioned. If two planners solve from the same version, the second save is rejected rather than overwriting the first.
 
 Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 attending), running locally on a laptop:
@@ -62,6 +63,8 @@ Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 att
 | The same late family, planned from scratch | 367 of 388 existing guests would have moved |
 | Impossible request | Refused, with both reasons listed |
 | Estimated AWS cost of one plan, at these timings | About $0.0004, or $0.42 for 1,000 plans |
+
+![The Ask me chat in the dark theme: it seats a family at table 10, says who else moved, and offers Undo](assets/ask-me-dark.png)
 
 ![An impossible request is refused: 16 guests over capacity, and a keep-together family containing a keep-apart pair](assets/impossible-request.png)
 
@@ -126,7 +129,7 @@ Open <http://localhost:5173>, then:
 3. Select **Add a late family** and follow the arrows to see how few guests move.
 4. Select **Compare with starting again** to see how many would have moved without the repair.
 5. Select **Try an impossible list** to see why it is refused, and which step refused it.
-6. In the **Ask me** panel, type or press the microphone in Chrome or Edge: "Seat Ramesh Chacha's family at table 10". Then select **Undo**.
+6. Select **Ask me** in the bottom right corner, and type or press the microphone in Chrome or Edge: "Seat Ramesh Chacha's family at table 10". Then select **Undo**.
 7. Drag a guest's seat to another table, and watch the solver make room.
 8. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and a meal for the others, then send the reply. The first window updates by itself.
 9. Select **WhatsApp**, then **Send seats**, to see each family's message. The families that moved are first.
@@ -261,7 +264,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, guest replies, the assistant, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 263 backend tests and 139 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 263 backend tests and 141 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

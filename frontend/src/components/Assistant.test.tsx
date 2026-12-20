@@ -63,6 +63,7 @@ beforeEach(async () => {
   expect(screen.queryByLabelText("Seating assistant")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Seat everyone" }));
   await screen.findByText("Everyone has a seat.");
+  fireEvent.click(screen.getByRole("button", { name: /^Ask me/ }));
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -103,8 +104,6 @@ it("answers a question, points at the guest and stays quiet when it was typed", 
   type("Where is Vikram?");
   expect(await screen.findByText("Vikram is at Table 31.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: /Table 31/ })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Which tables have free seats?" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "What can I ask?" }));
   expect(screen.getByRole("button", { name: "Which tables have free seats?" })).toBeInTheDocument();
   expect(spoken).toEqual([]);
   expect(solve).toHaveBeenCalledTimes(1);
@@ -113,6 +112,19 @@ it("answers a question, points at the guest and stays quiet when it was typed", 
   type("Is he elderly?");
   await screen.findByText("Yes.");
   expect(ask.mock.calls[1][0].history.map((t) => t.text)).toEqual(["Where is Vikram?", "Vikram is at Table 31."]);
+});
+
+it("keeps the conversation when the chat is closed and opened again", async () => {
+  ask.mockResolvedValueOnce(answer({ reply: "Vikram is at Table 31." }));
+  type("Where is Vikram?");
+  await screen.findByText("Vikram is at Table 31.");
+  fireEvent.keyDown(screen.getByLabelText("Tell the assistant what to change"), { key: "Escape" });
+  expect(screen.queryByText("Vikram is at Table 31.")).not.toBeInTheDocument();
+  const launcher = screen.getByRole("button", { name: /^Ask me/ });
+  expect(launcher).toHaveFocus();
+  fireEvent.click(launcher);
+  expect(screen.getByText("Vikram is at Table 31.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Tell the assistant what to change")).toHaveFocus();
 });
 
 it("changes nothing when the rules forbid it, and says why", async () => {

@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
-import { links } from "../lib/route";
 
 const ICONS = {
   ok: "M14.5 8A6.5 6.5 0 1 1 1.5 8a6.5 6.5 0 0 1 13 0zM5 8.2l2 2 4-4.4",
@@ -25,6 +24,8 @@ const ICONS = {
   undo: "M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6",
   move: "M8 1.5v13M1.5 8h13M6 3.5l2-2 2 2M6 12.5l2 2 2-2M3.5 6l-2 2 2 2M12.5 6l2 2-2 2",
   copy: "M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3",
+  sun: "M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1.1 1.1M11.9 11.9 13 13M13 3l-1.1 1.1M4.1 11.9 3 13",
+  moon: "M13.5 9.7A6 6 0 0 1 6.3 2.5a6 6 0 1 0 7.2 7.2z",
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -50,41 +51,12 @@ export function Mark() {
   );
 }
 
-export interface Crumb {
-  label: string;
-  href?: string;
-}
-
-export function Shell({ crumbs, children }: { crumbs: Crumb[]; children: ReactNode }) {
-  return (
-    <>
-      <nav className="top" aria-label="Top">
-        <div className="top__in">
-          <a className="brand" href={links.events}>
-            <Mark />
-            Shaadi Seating
-          </a>
-        </div>
-      </nav>
-      <nav className="crumbs" aria-label="Breadcrumbs">
-        <ol>
-          {crumbs.map((c) => (
-            <li key={c.label}>{c.href ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}</li>
-          ))}
-        </ol>
-      </nav>
-      <main>{children}</main>
-    </>
-  );
-}
-
-export function PageHeader({ title, info, children, actions }: { title: string; info?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="ph">
       <div>
         <h1>
           <span tabIndex={-1}>{title}</span>
-          {info}
         </h1>
         {children && <p className="mut">{children}</p>}
       </div>

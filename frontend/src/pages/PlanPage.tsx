@@ -5,7 +5,6 @@ import { Assistant, type AssistantHandle } from "../components/Assistant";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView, type Moving } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
-import { HowItWorks } from "../components/HowItWorks";
 import { RepairComparison } from "../components/RepairComparison";
 import { MealSummary, MealsDialog } from "../components/Meals";
 import { QrDialog } from "../components/QrDialog";
@@ -15,7 +14,8 @@ import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/St
 import { TableDetail } from "../components/TableDetail";
 import { TableList } from "../components/TableList";
 import { WorkflowProgress } from "../components/WorkflowProgress";
-import { Facts, Flash, Icon, PageHeader, Panel, Shell, Status } from "../components/ui";
+import { Shell } from "../components/Shell";
+import { Facts, Flash, Icon, PageHeader, Panel, Status } from "../components/ui";
 import { type StoredEvent, impossibleWedding, lateFamily, requestOf, resetDemo, saveEvent, useEvents, withRules } from "../lib/events";
 import {
   HEAT_STOPS,
@@ -60,7 +60,7 @@ export function PlanPage({ id }: { id: string }) {
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "info" | "qr" | "meals" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "qr" | "meals" | null>(null);
   const [sharing, setSharing] = useState<ShareMode | null>(null);
   /** A guest on the way to another table: following the mouse, or waiting for a table to be chosen. */
   const [moving, setMoving] = useState<(Moving & { guestId: string; dragged: boolean }) | null>(null);
@@ -340,11 +340,6 @@ export function PlanPage({ id }: { id: string }) {
 
       <PageHeader
         title={event.name}
-        info={
-          <button type="button" className="link" onClick={() => setDialog("info")}>
-            How it works
-          </button>
-        }
         actions={
           <>
             {event.hall && (
@@ -535,18 +530,6 @@ export function PlanPage({ id }: { id: string }) {
 
         </div>
         <div className="rail">
-          {plan && (
-            <Assistant
-              ref={assistant}
-              eventId={id}
-              working={working}
-              onChange={runQuietly}
-              onShow={(tid, gid) => {
-                setSelected(tid);
-                setFound(gid ?? null);
-              }}
-            />
-          )}
           <aside className="panel side" aria-label="Guests and tables">
             <div className="panel__body">
               {plan && (
@@ -594,7 +577,7 @@ export function PlanPage({ id }: { id: string }) {
                   <p className="mut">
                     {plan
                       ? "Select a table to see who sits there and why, or search for a guest."
-                      : "Seat everyone first. Then you can ask for changes out loud, open any table and print the cards."}
+                      : "Seat everyone first. Then the assistant in the corner can make changes for you, and you can open any table or print the cards."}
                   </p>
                 </div>
               )}
@@ -602,6 +585,19 @@ export function PlanPage({ id }: { id: string }) {
           </aside>
         </div>
       </div>
+
+      {plan && (
+        <Assistant
+          ref={assistant}
+          eventId={id}
+          working={working}
+          onChange={runQuietly}
+          onShow={(tid, gid) => {
+            setSelected(tid);
+            setFound(gid ?? null);
+          }}
+        />
+      )}
 
       {moving?.dragged && (
         <div ref={dragLabel} className={`draglabel${overTable && moving.offLimits.has(overTable.id) ? " draglabel--no" : ""}`} aria-hidden="true">
@@ -629,7 +625,6 @@ export function PlanPage({ id }: { id: string }) {
         <MealsDialog name={event.name} views={views} printHref={links.print(id, { sheets: "meals" })} onClose={() => setDialog(null)} />
       )}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
-      {dialog === "info" && <HowItWorks onClose={() => setDialog(null)} />}
       {sharing && plan && <ShareDialog event={event} list={list} views={views} mode={sharing} onClose={() => setSharing(null)} />}
       {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}
     </Shell>

@@ -1,7 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Guest, Party } from "../api/types";
 import type { Upload } from "../components/GuestUpload";
-import { Alert, PageHeader, Shell } from "../components/ui";
+import { Shell } from "../components/Shell";
+import { Alert, PageHeader } from "../components/ui";
 import { DEFAULT_RULES, type EventInfo, type Rules, type StoredEvent, newEventId, requestOf, saveEvent } from "../lib/events";
 import { countGuests } from "../lib/guestList";
 import { DEFAULT_HALL, type HallPlan, MAX_TABLES, buildTables, seatCount, stepFreeOf, tableCount } from "../lib/hall";

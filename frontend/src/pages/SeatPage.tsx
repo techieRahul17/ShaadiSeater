@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FloorView } from "../components/FloorView";
+import { ThemeButton } from "../components/Shell";
 import { Flash, Icon, Mark } from "../components/ui";
 import { formatDate, getEvent, nameFromId, placeOf } from "../lib/events";
 import { type GuestChip, type TableView, guestName, shortName, tableViews } from "../lib/plan";
@@ -279,11 +280,14 @@ export function SeatPage({ id, params }: { id: string; params: URLSearchParams }
 
   return (
     <div className="guest">
-      <header className="guest__top">
-        <span className="brand">
-          <Mark />
-          Shaadi Seating
-        </span>
+      <header className="top">
+        <div className="top__in">
+          <span className="brand">
+            <Mark />
+            Shaadi Seating
+          </span>
+          <ThemeButton />
+        </div>
       </header>
       <main className="guest__main">
         <div className="guest__event">
