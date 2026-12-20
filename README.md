@@ -36,6 +36,8 @@ Then, the night before, another family of six says yes. Planning again from scra
 
 - **Plans the whole room.** Seats every attending guest while respecting capacity, accessibility, families and keep-apart pairs.
 - **Ask me: run the wedding by voice.** A chat in the corner of the plan. Press the microphone, or type: "Seat Ramesh Chacha's family at table 10", "Suresh Mama and Ramesh Chacha are not talking", "Add two guests to Ramesh Chacha's family", "How many Jain meals do we need?". It matches names to your guest list, asks when two people fit, and says aloud what really happened. The solver checks every rule before anyone moves, and one click undoes it.
+- **Survives the wedding night.** One click rehearses everything going wrong: a family turns up unannounced, a table breaks, two guests fall out, someone hurts an ankle, and fog stops a train. The real solver fixes each one live on a copy of the plan, while the page counts by itself the rules broken, the guests without a seat and the people who had to move.
+- **Opens the doors.** Watch every guest walk in and find their own chair, wheelchair users and elders first, in under 15 seconds.
 - **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
 - **Proves the repair was worth it.** After a late change, one click plans the same list from scratch without saving it, and shows how many guests each approach moves.
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
@@ -63,6 +65,10 @@ Results on the included demo wedding (40 tables, 432 seats, 400 invited, 388 att
 | The same late family, planned from scratch | 367 of 388 existing guests would have moved |
 | Impossible request | Refused, with both reasons listed |
 | Estimated AWS cost of one plan, at these timings | About $0.0004, or $0.42 for 1,000 plans |
+
+![The wedding night test: a broken table's guests are moved to other tables, with no rule broken and nobody left standing](assets/wedding-night.png)
+
+![The doors open and guests walk to their own seats](assets/arrivals.png)
 
 ![The Ask me chat in the dark theme: it seats a family at table 10, says who else moved, and offers Undo](assets/ask-me-dark.png)
 
@@ -130,12 +136,13 @@ Open <http://localhost:5173>, then:
 4. Select **Compare with starting again** to see how many would have moved without the repair.
 5. Select **Try an impossible list** to see why it is refused, and which step refused it.
 6. Select **Ask me** in the bottom right corner, and type or press the microphone in Chrome or Edge: "Seat Ramesh Chacha's family at table 10". Then select **Undo**.
-7. Drag a guest's seat to another table, and watch the solver make room.
-8. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and a meal for the others, then send the reply. The first window updates by itself.
-9. Select **WhatsApp**, then **Send seats**, to see each family's message. The families that moved are first.
-10. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
-11. Select **Download** to preview the printed sheets.
-12. Open <http://localhost:5173/#/admin> to see what each run would cost on AWS.
+7. Select **Watch them arrive**, then **Test the wedding night**. Neither changes the saved plan.
+8. Drag a guest's seat to another table, and watch the solver make room.
+9. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and a meal for the others, then send the reply. The first window updates by itself.
+10. Select **WhatsApp**, then **Send seats**, to see each family's message. The families that moved are first.
+11. Select **Guest QR code**, then **Open the guest page** and type a name, such as Kamala.
+12. Select **Download** to preview the printed sheets.
+13. Open <http://localhost:5173/#/admin> to see what each run would cost on AWS.
 
 The local server runs the same solver code as the cloud workflow and serves the same API. The assistant needs no AWS account: its built-in reader knows the sentences planners use. The server keeps plans in memory, so they are lost when it stops.
 
@@ -264,7 +271,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, guest replies, the assistant, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 263 backend tests and 141 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 263 backend tests and 148 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 

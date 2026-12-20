@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Progress, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
+import { Arrivals } from "../components/Arrivals";
 import { Assistant, type AssistantHandle } from "../components/Assistant";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView, type Moving } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
+import { NightTest } from "../components/NightTest";
 import { RepairComparison } from "../components/RepairComparison";
 import { MealSummary, MealsDialog } from "../components/Meals";
 import { QrDialog } from "../components/QrDialog";
@@ -60,7 +62,9 @@ export function PlanPage({ id }: { id: string }) {
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "qr" | "meals" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "qr" | "meals" | "arrivals" | "night" | null>(null);
+  /** The version whose comparison was closed. The next late change brings a new one. */
+  const [closed, setClosed] = useState<number | null>(null);
   const [sharing, setSharing] = useState<ShareMode | null>(null);
   /** A guest on the way to another table: following the mouse, or waiting for a table to be chosen. */
   const [moving, setMoving] = useState<(Moving & { guestId: string; dragged: boolean }) | null>(null);
@@ -390,7 +394,18 @@ export function PlanPage({ id }: { id: string }) {
                 ],
                 [
                   "Saved version",
-                  plan ? `${plan.version}, ${plan.mode === "incremental" ? "with late changes" : "full plan"}` : <span className="mut">None yet</span>,
+                  plan ? (
+                    <>
+                      <span>{`${plan.version}, ${plan.mode === "incremental" ? "with late changes" : "full plan"}`}</span>
+                      {closed === plan.version && (
+                        <button type="button" className="link" onClick={() => setClosed(null)}>
+                          Show comparison
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="mut">None yet</span>
+                  ),
                 ],
                 ...checks.map((c): [string, ReactNode] => [c.label, check(c)]),
                 [
@@ -416,8 +431,27 @@ export function PlanPage({ id }: { id: string }) {
             <MealSummary counts={mealsOf(request)} onOpen={plan ? () => setDialog("meals") : undefined} />
           </Panel>
 
-          {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && (
-            <RepairComparison key={plan.version} current={current} />
+          {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && closed !== plan.version && (
+            <RepairComparison key={plan.version} current={current} onClose={() => setClosed(plan.version)} />
+          )}
+
+          {plan && (
+            <section className="shows" aria-label="See the plan in action">
+              <button type="button" disabled={working} onClick={() => setDialog("arrivals")}>
+                <Icon name="play" />
+                <span>
+                  <b>Watch them arrive</b>
+                  <span>The doors open, and {people(seated)} walk to their own seats.</span>
+                </span>
+              </button>
+              <button type="button" disabled={working} onClick={() => setDialog("night")}>
+                <Icon name="bolt" />
+                <span>
+                  <b>Test the wedding night</b>
+                  <span>A table breaks, two guests fall out. Will the plan cope?</span>
+                </span>
+              </button>
+            </section>
           )}
 
           <Panel
@@ -624,6 +658,8 @@ export function PlanPage({ id }: { id: string }) {
       {dialog === "meals" && plan && (
         <MealsDialog name={event.name} views={views} printHref={links.print(id, { sheets: "meals" })} onClose={() => setDialog(null)} />
       )}
+      {dialog === "arrivals" && plan && <Arrivals name={event.name} views={views} checks={checks} onClose={() => setDialog(null)} />}
+      {dialog === "night" && current && <NightTest name={event.name} current={current} onClose={() => setDialog(null)} />}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {sharing && plan && <ShareDialog event={event} list={list} views={views} mode={sharing} onClose={() => setSharing(null)} />}
       {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}

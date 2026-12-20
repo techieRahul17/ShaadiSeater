@@ -125,6 +125,33 @@ describe("seating plan", () => {
     expect(solve.mock.calls[3][0].previousAssignments).toBeUndefined();
     expect(allEvents()[0].saved?.version).toBe(2);
     expect(screen.getByText("2, with late changes")).toBeInTheDocument();
+
+    fireEvent.click(button("Close the comparison"));
+    expect(screen.queryByRole("heading", { name: /^Repairing the plan/ })).not.toBeInTheDocument();
+    fireEvent.click(button("Show comparison"));
+    expect(screen.getByRole("heading", { name: "Repairing the plan spared 2 guests a move" })).toBeInTheDocument();
+  });
+
+  it("shows the guests arriving, and rehearses the wedding night without saving", async () => {
+    solve.mockResolvedValueOnce(solved());
+    await openDemo();
+    expect(screen.queryByRole("button", { name: /Watch them arrive/ })).not.toBeInTheDocument();
+    fireEvent.click(button("Seat everyone"));
+    await screen.findByText("Everyone has a seat.");
+
+    fireEvent.click(button(/Watch them arrive/));
+    // No canvas here, so everybody is seated at once, as for anyone who asked for less motion.
+    expect(await screen.findByRole("button", { name: "Watch again" })).toBeInTheDocument();
+    fireEvent.click(button("Close"));
+    expect(screen.queryByRole("button", { name: "Watch again" })).not.toBeInTheDocument();
+
+    solve.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(button(/Test the wedding night/));
+    expect(await screen.findByText(/seating service isn't answering/)).toBeInTheDocument();
+    expect(solve.mock.calls[1][0]).toMatchObject({ mode: "incremental", dryRun: true, baseVersion: 0 });
+    expect(button("Run it again")).toBeInTheDocument();
+    fireEvent.click(button("Close"));
+    expect(allEvents()[0].saved?.version).toBe(1);
   });
 
   it("brings the plan back after a reload", async () => {

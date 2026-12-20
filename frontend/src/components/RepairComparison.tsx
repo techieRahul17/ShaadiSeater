@@ -2,10 +2,10 @@ import { useState } from "react";
 import { countMoves, seatsBefore, signatureChecks } from "../lib/plan";
 import { type LoadedPlan, errorText, planFromScratch } from "../lib/plans";
 import { people } from "./NoticeFlash";
-import { Alert, Panel } from "./ui";
+import { Alert, Icon, Panel } from "./ui";
 
 /** What the late change cost the guests, next to what planning everything again would have cost them. */
-export function RepairComparison({ current }: { current: LoadedPlan }) {
+export function RepairComparison({ current, onClose }: { current: LoadedPlan; onClose: () => void }) {
   const { plan, request } = current;
   const [scratch, setScratch] = useState(current.scratch);
   const [busy, setBusy] = useState(false);
@@ -56,11 +56,16 @@ export function RepairComparison({ current }: { current: LoadedPlan }) {
           : "Both plans use the same guest list, rules and solver. The plan from scratch was only made to compare, and wasn't saved."
       }
       actions={
-        !scratch && (
-          <button type="button" className="btn" disabled={busy} onClick={compare}>
-            {busy ? "Comparing" : "Compare with starting again"}
+        <>
+          {!scratch && (
+            <button type="button" className="btn" disabled={busy} onClick={compare}>
+              {busy ? "Comparing" : "Compare with starting again"}
+            </button>
+          )}
+          <button type="button" className="iconbtn" aria-label="Close the comparison" title="Close" onClick={onClose}>
+            <Icon name="close" />
           </button>
-        )
+        </>
       }
     >
       <dl className="versus" aria-busy={busy}>
