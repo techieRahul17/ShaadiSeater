@@ -13,6 +13,7 @@ from dataclasses import replace
 from typing import Any
 
 from .models import (
+    MEALS,
     MODE_FULL,
     MODE_INCREMENTAL,
     MODES,
@@ -223,6 +224,11 @@ def _parse_guests(
             problems.append(error("INVALID_GUEST", f"Guest {gid}: rsvp must be one of {', '.join(RSVP_VALUES)}", guest_ids=[gid]))
             continue
 
+        meal = g.get("meal") or None
+        if meal is not None and meal not in MEALS:
+            problems.append(error("INVALID_GUEST", f"Guest {gid}: meal must be one of {', '.join(MEALS)}", guest_ids=[gid]))
+            continue
+
         apart = g.get("keepApart") or []
         if not isinstance(apart, list) or not all(isinstance(a, str) for a in apart):
             problems.append(error("INVALID_GUEST", f"Guest {gid}: keepApart must be a list of guest ids", guest_ids=[gid]))
@@ -254,6 +260,7 @@ def _parse_guests(
                 locked=locked,
                 table_id=table_id,
                 placeholder=placeholder,
+                meal=meal,
                 replied=bool(g.get("replied", False)),
             )
         )
@@ -416,6 +423,7 @@ def event_to_request(event: Event) -> dict:
                 "rsvp": g.rsvp,
                 "locked": g.locked,
                 "tableId": g.table_id,
+                "meal": g.meal,
                 "replied": g.replied,
             }
             for g in (*event.guests, *event.declined)

@@ -158,10 +158,25 @@ def make_guests(rng: random.Random) -> tuple[list[dict], list[dict]]:
     return parties, guests
 
 
+def choose_meals(guests: list[dict], parties: list[dict]) -> None:
+    """Families mostly eat alike. Own random numbers, so adding meals changed nobody's name or seat."""
+    rng = random.Random(7)
+    families = {p["id"] for p in parties if p["keepTogether"]}
+    style = {p["id"]: rng.choices(["veg", "jain", "nonveg"], [50, 12, 38])[0] for p in parties}
+    style.update(P001="veg", P002="veg", P003="jain", P004="nonveg", P005="veg")
+    for g in guests:
+        meal = style[g["partyId"]] if g["partyId"] in families else rng.choices(["veg", "jain", "nonveg"], [45, 10, 45])[0]
+        if meal == "nonveg" and (g["elderly"] or rng.random() < 0.25):
+            meal = "veg"
+        if g["rsvp"] == "yes" and g["name"]:  # nobody has asked the others yet
+            g["meal"] = meal
+
+
 def main() -> int:
     rng = random.Random(2026)
     tables = make_tables()
     parties, guests = make_guests(rng)
+    choose_meals(guests, parties)
     wedding = {
         "contractVersion": "1.0",
         "eventId": "demo-wedding",
@@ -182,6 +197,8 @@ def main() -> int:
         {"id": "G9005", "name": "Myra Kapoor", "partyId": "P900", "rsvp": "yes"},
         {"id": "G9006", "name": "Dev Kapoor", "partyId": "P900", "rsvp": "yes"},
     ]
+    for g, meal in zip(late_guests, ["veg", "nonveg", "veg", "nonveg", "nonveg", "veg"], strict=True):
+        g["meal"] = meal
     late = {"parties": [late_party], "guests": late_guests}
 
     impossible = json.loads(json.dumps(wedding))

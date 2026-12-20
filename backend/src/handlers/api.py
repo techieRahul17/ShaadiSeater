@@ -132,7 +132,8 @@ def rsvp_handler(event: dict, context: object = None) -> dict:
     if record is None:
         return problem(404, "NOT_FOUND", f"No saved plan for event {event_id}")
     try:
-        request = repair_request(record, body.get("replies") if isinstance(body, dict) else None)
+        body = body if isinstance(body, dict) else {}
+        request = repair_request(record, body.get("replies") or {}, body.get("meals"))
     except ReplyError as exc:
         return problem(400, "INVALID_REPLY", str(exc))
     return _start(request) if request else respond(200, {"status": "UNCHANGED"})

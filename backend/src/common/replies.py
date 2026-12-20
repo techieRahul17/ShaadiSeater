@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from seating.models import MODE_INCREMENTAL, RSVP_NO, RSVP_YES, Options
+from seating.models import MEALS, MODE_INCREMENTAL, RSVP_NO, RSVP_YES, Options
 
 MAX_REPLIES = 50  # one family at a time
 REPLY_VALUES = (RSVP_YES, RSVP_NO)
@@ -29,21 +29,25 @@ def _compact(guest: dict) -> dict:
     return {k: v for k, v in guest.items() if v not in (None, "", False) and v != []}
 
 
-def repair_request(record: dict, replies: Any) -> dict | None:
+def repair_request(record: dict, replies: Any, meals: Any = None) -> dict | None:
     """The solve request for these replies, or ``None`` if they change nothing.
 
     ``record`` is the latest saved plan, ``replies`` maps guest id to "yes" or "no".
+    ``meals`` maps guest id to a meal, and counts for those who are coming.
     """
-    if not isinstance(replies, dict) or not replies:
+    meals = {} if meals is None else meals
+    if not isinstance(replies, dict) or not isinstance(meals, dict) or not (replies or meals):
         raise ReplyError("replies must map guest ids to yes or no")
-    if len(replies) > MAX_REPLIES:
+    if max(len(replies), len(meals)) > MAX_REPLIES:
         raise ReplyError(f"At most {MAX_REPLIES} replies at a time")
     if any(v not in REPLY_VALUES for v in replies.values()):
         raise ReplyError("Every reply must be yes or no")
+    if any(v not in MEALS for v in meals.values()):
+        raise ReplyError(f"Every meal must be one of {', '.join(MEALS)}")
 
     saved = record["request"]
     known = {g["id"] for g in saved["guests"]}
-    if not set(replies) <= known:
+    if not {*replies, *meals} <= known:
         raise ReplyError("This reply is for someone who is not on the guest list")
 
     seats = record["plan"]["assignments"]
@@ -56,6 +60,10 @@ def repair_request(record: dict, replies: Any) -> dict | None:
             changed = True
             newcomer |= answer == RSVP_YES and g["id"] not in seats
             g = {**g, "rsvp": answer, "replied": True}
+        meal = meals.get(g["id"])
+        if meal and g.get("rsvp") == RSVP_YES and g.get("meal") != meal:
+            changed = True
+            g = {**g, "meal": meal, "replied": True}
         guests.append(_compact(g))
     if not changed:
         return None

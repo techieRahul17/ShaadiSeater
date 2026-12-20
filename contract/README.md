@@ -110,14 +110,16 @@ Returns the latest saved plan as `{ "eventId", "version", "createdAt", "plan", "
 Records replies from guests and repairs the latest saved plan around them, through the same workflow.
 
 ```json
-{ "replies": { "G0001": "yes", "G0002": "no" } }
+{ "replies": { "G0001": "yes", "G0002": "no" }, "meals": { "G0001": "jain" } }
 ```
+
+`meals` is optional: `veg`, `jain` or `nonveg` for guests who are coming. It can also be sent on its own for someone who already said yes.
 
 | Response | When |
 |---|---|
 | `202` | Accepted: the same body as `POST /solve`. Poll `GET /plan/{jobId}`. |
 | `200` | `{ "status": "UNCHANGED" }`: the guests had already given these answers |
-| `400` | The replies are empty, more than 50, not `yes` or `no`, or name someone who is not on the list |
+| `400` | The replies are empty, more than 50, not `yes` or `no`, not a known meal, or name someone who is not on the list |
 | `404` | The event has no saved plan |
 
 If nobody needs a new seat, no other guest is moved. If a guest who had declined now says yes, the usual `maxChurn` of 12 applies. A job that ends in `CONFLICT` means another change was saved first: send the same replies again. Guests who answered are saved with `"replied": true`.

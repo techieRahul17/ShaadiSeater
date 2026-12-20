@@ -91,7 +91,8 @@ class Handler(BaseHTTPRequestHandler):
             if not record:
                 return self._error(404, "NOT_FOUND", "No saved plan")
             try:
-                body = repair_request(record, body.get("replies") if isinstance(body, dict) else None)
+                body = body if isinstance(body, dict) else {}
+                body = repair_request(record, body.get("replies") or {}, body.get("meals"))
             except ReplyError as exc:
                 return self._error(400, "INVALID_REPLY", str(exc))
             if not body:

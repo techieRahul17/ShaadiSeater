@@ -12,37 +12,43 @@
       "name": "Naniji Pushpa Kapoor",
       "partyId": "P900",
       "elderly": true,
-      "rsvp": "yes"
+      "rsvp": "yes",
+      "meal": "veg"
     },
     {
       "id": "G9002",
       "name": "Rajiv Kapoor",
       "partyId": "P900",
-      "rsvp": "yes"
+      "rsvp": "yes",
+      "meal": "nonveg"
     },
     {
       "id": "G9003",
       "name": "Anjali Kapoor",
       "partyId": "P900",
-      "rsvp": "yes"
+      "rsvp": "yes",
+      "meal": "veg"
     },
     {
       "id": "G9004",
       "name": "Kabir Kapoor",
       "partyId": "P900",
-      "rsvp": "yes"
+      "rsvp": "yes",
+      "meal": "nonveg"
     },
     {
       "id": "G9005",
       "name": "Myra Kapoor",
       "partyId": "P900",
-      "rsvp": "yes"
+      "rsvp": "yes",
+      "meal": "nonveg"
     },
     {
       "id": "G9006",
       "name": "Dev Kapoor",
       "partyId": "P900",
-      "rsvp": "yes"
+      "rsvp": "yes",
+      "meal": "veg"
     }
   ]
 }

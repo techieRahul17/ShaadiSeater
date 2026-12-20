@@ -65,6 +65,7 @@
         "rsvp": { "enum": ["yes", "pending", "no"], "default": "pending" },
         "locked": { "type": "boolean", "default": false },
         "tableId": { "type": ["string", "null"] },
+        "meal": { "enum": ["veg", "jain", "nonveg", null], "description": "For the caterers. It never affects the seating." },
         "replied": { "type": "boolean", "default": false, "description": "The guest answered for themselves, through their own link." }
       }
     },

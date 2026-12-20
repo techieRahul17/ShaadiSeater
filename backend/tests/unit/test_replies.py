@@ -118,3 +118,24 @@ def test_the_largest_event_can_still_be_replied_to():
     w = Wedding(request)
     size = len(json.dumps(repair_request(w.latest, {"G0001": "no"}), separators=(",", ":")).encode())
     assert size < MAX_BODY_BYTES
+
+
+def test_meals_are_saved_and_move_nobody(small, schemas):
+    request = repair_request(small.latest, {"A": "yes", "D": "no"}, {"A": "jain", "D": "veg"})
+    jsonschema.validate(request, schemas["solve-request"])
+    assert small.solve(request)["plan"]["moved"] == []
+    assert small.guest("A")["meal"] == "jain" and small.guest("D")["meal"] is None, "nobody cooks for someone who isn't coming"
+    small.solve(repair_request(small.latest, {}, {"A": "veg"}))
+    assert small.guest("A")["meal"] == "veg" and small.guest("A")["rsvp"] == "yes"
+    assert repair_request(small.latest, {}, {"A": "veg"}) is None
+
+
+@pytest.mark.parametrize("meals", [{"A": "fish"}, {"A": None}, {"A": ["veg"]}, {"Z": "veg"}, ["veg"], {}])
+def test_unusable_meals_are_refused(small, meals):
+    with pytest.raises(ReplyError):
+        repair_request(small.latest, {}, meals)
+
+
+def test_an_unknown_meal_in_the_list_is_refused():
+    out = run_pipeline(req([tbl("T1", 2)], [gst("A", meal="fish")]))
+    assert out["status"] == "INVALID" and "meal" in out["problems"][0]["message"]

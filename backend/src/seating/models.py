@@ -39,6 +39,9 @@ class Party:
     keep_together: bool
 
 
+MEALS = ("veg", "jain", "nonveg")
+
+
 @dataclass(frozen=True)
 class Guest:
     id: str
@@ -52,6 +55,7 @@ class Guest:
     locked: bool = False
     table_id: str | None = None
     placeholder: bool = False  # a "+1" with no name: a held seat
+    meal: str | None = None  # for the caterers; the solver ignores it
     replied: bool = False  # answered for themselves, through their own link
     apart_absent: frozenset[str] = frozenset()  # keep-apart rules on hold while one of the two isn't coming
 
