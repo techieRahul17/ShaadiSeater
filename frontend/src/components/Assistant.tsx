@@ -2,7 +2,8 @@ import { type FormEvent, type Ref, useEffect, useId, useImperativeHandle, useRef
 import { flushSync } from "react-dom";
 import { askAssistant } from "../api/client";
 import type { AssistantAction, Plan, SolveRequest } from "../api/types";
-import { applyActions, examples, questionFor, whatHappened, whyNot } from "../lib/assistant";
+import { applyActions, examples, inFull, questionFor, whatHappened, whyNot } from "../lib/assistant";
+import { type Choice, type Memory, follow, remember, rememberChange } from "../lib/conversation";
 import { getEvent, requestOf } from "../lib/events";
 import { backTo, repairing } from "../lib/plan";
 import { type Attempt, errorText, loadedPlan, options, refreshPlan } from "../lib/plans";
@@ -27,7 +28,11 @@ export interface AssistantHandle {
 interface Turn {
   role: "user" | "assistant";
   text: string;
+  /** Answers to tap, while this is the last thing said. */
+  choices?: Choice[];
 }
+
+type Answer = Pick<Turn, "text" | "choices">;
 
 interface Undo {
   list: SolveRequest;
@@ -59,6 +64,8 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
   const [undo, setUndo] = useState<Undo | null>(null);
   const [listening, setListening] = useState<ReturnType<typeof listen> | null>(null);
   const mic = useRef<ReturnType<typeof listen> | null>(null);
+  /** Who and what the conversation is about, so short answers make sense. */
+  const memory = useRef<Memory>({});
   const id = useId();
   const words = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -88,19 +95,20 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
 
   if (!current) return null;
 
-  function answer(reply: string, spoken: boolean) {
-    setTurns((t) => [...t, { role: "assistant", text: reply }]);
-    if (spoken && savedAloud()) speak(reply);
+  function answer(reply: string | Answer, spoken: boolean) {
+    const said = typeof reply === "string" ? { text: reply } : reply;
+    setTurns((t) => [...t, { role: "assistant", ...said }]);
+    if (spoken && savedAloud()) speak(said.text);
   }
 
   async function send(message: string, spoken = false) {
     message = message.trim();
     if (!message) return;
-    const history = turns.slice(-6);
+    const history = turns.slice(-6).map(({ role, text }) => ({ role, text }));
     await turn(message, () => (UNDO.test(message) ? takeBack() : carryOut(message, history)), spoken);
   }
 
-  async function turn(message: string, work: () => Promise<string>, spoken = false) {
+  async function turn(message: string, work: () => Promise<string | Answer>, spoken = false) {
     if (busy) return;
     hush();
     setText("");
@@ -116,13 +124,23 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
     }
   }
 
-  async function carryOut(message: string, history: Turn[]): Promise<string> {
-    const asked = await askAssistant(questionFor(message, history, loadedPlan(eventId)!), options());
-    if (!asked.actions.length) {
-      if (asked.show) onShow(asked.show.tableId, asked.show.guestId);
-      return asked.reply;
+  async function carryOut(message: string, history: Turn[]): Promise<string | Answer> {
+    const before = memory.current;
+    const step = follow(message, before, loadedPlan(eventId)!);
+    if ("actions" in step) return makeChange(step.actions, step.text);
+    if (!("ask" in step)) {
+      memory.current = step.memory;
+      return { text: step.reply, choices: step.choices };
     }
-    return makeChange(asked.actions, message);
+    const asked = await askAssistant(questionFor(step.ask, history, loadedPlan(eventId)!), options());
+    if (asked.actions.length) {
+      const full = step.ask === message ? null : inFull(asked.actions, requestOf(getEvent(eventId)!));
+      return makeChange(asked.actions, full ?? step.ask);
+    }
+    const said = remember(step.ask, asked, step.memory, before, loadedPlan(eventId)!);
+    memory.current = said.memory;
+    if (asked.show) onShow(asked.show.tableId, asked.show.guestId);
+    return { text: said.reply, choices: said.choices };
   }
 
   async function makeChange(actions: AssistantAction[], said: string): Promise<string> {
@@ -141,6 +159,8 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
       }));
       if (done.result.status === "CONFLICT" && attempt === 1 && (await refreshPlan(eventId))) continue;
       const plan = done.result.plan;
+      // Also when it was refused, so "table 12 instead" is enough.
+      memory.current = rememberChange(actions, [...change.about], loadedPlan(eventId)!);
       if (done.result.status !== "SOLVED" || !plan) return whyNot(done);
       setUndo({ list: own, plan: before.plan, version: plan.version, said });
       const first = [...change.about].find((g) => plan.assignments[g]);
@@ -152,10 +172,11 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
   async function takeBack(): Promise<string> {
     const now = loadedPlan(eventId)!;
     if (!undo || undo.version !== now.plan.version) return "There is nothing to undo. The plan has changed since, or nothing was asked yet.";
+    memory.current = { ...memory.current, question: undefined };
     const done = await onChange("Undoing the last change.", undo.list, (clean) => backTo(clean, undo.plan, now.plan));
     if (done.result.status !== "SOLVED") return whyNot(done);
     setUndo(null);
-    return `Undone: \u201c${undo.said.replace(/[.!]+$/, "")}\u201d. Everyone is back where they were.`;
+    return `Undone: \u201c${undo.said.charAt(0).toUpperCase()}${undo.said.slice(1).replace(/[.!]+$/, "")}\u201d. Everyone is back where they were.`;
   }
 
   function toggleMic() {
@@ -258,6 +279,17 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
             <p className="talk__wait">
               <span className="spin" aria-hidden="true" /> {working ? "Changing the plan" : "Thinking"}
             </p>
+          )}
+          {!busy && !!turns.at(-1)?.choices?.length && (
+            <ul className="talk__try" aria-label="Answers">
+              {turns.at(-1)!.choices!.map((c) => (
+                <li key={c.label}>
+                  <button type="button" onClick={() => send(c.say)}>
+                    {c.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           {canUndo && !busy && (
             <button type="button" className="btn talk__undo" onClick={() => send("Undo")}>

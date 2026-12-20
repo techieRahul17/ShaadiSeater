@@ -1,24 +1,24 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Progress, SolveRequest } from "../api/types";
 import { AddGuestsDialog } from "../components/AddGuestsDialog";
-import { Arrivals } from "../components/Arrivals";
 import { Assistant, type AssistantHandle } from "../components/Assistant";
 import { DownloadDialog } from "../components/DownloadDialog";
 import { FloorView, type Moving } from "../components/FloorView";
 import { GuestFinder } from "../components/GuestFinder";
-import { NightTest } from "../components/NightTest";
 import { RepairComparison } from "../components/RepairComparison";
 import { MealSummary, MealsDialog } from "../components/Meals";
 import { QrDialog } from "../components/QrDialog";
 import { ShareDialog, type ShareMode } from "../components/ShareDialog";
-import { type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
+import { type Build, type Notice, NoticeFlash, PROBLEM_TITLES, people } from "../components/NoticeFlash";
 import { FLOOR_LOOKS, type Look, StyleDialog, savedLook } from "../components/StyleDialog";
 import { TableDetail } from "../components/TableDetail";
 import { TableList } from "../components/TableList";
+import { WaysOut } from "../components/WaysOut";
 import { WorkflowProgress } from "../components/WorkflowProgress";
 import { Shell } from "../components/Shell";
 import { Facts, Flash, Icon, PageHeader, Panel, Status } from "../components/ui";
-import { type StoredEvent, impossibleWedding, lateFamily, requestOf, resetDemo, saveEvent, useEvents, withRules } from "../lib/events";
+import { DEFAULT_RULES, type StoredEvent, getEvent, impossibleWedding, lateFamily, newEventId, requestOf, resetDemo, saveEvent, useEvents, withRules } from "../lib/events";
+import { type Way, changeList, hallWith } from "../lib/fixes";
 import {
   HEAT_STOPS,
   type Need,
@@ -62,7 +62,7 @@ export function PlanPage({ id }: { id: string }) {
   const [found, setFound] = useState<string | null>(null);
   const [focus, setFocus] = useState<Need | null>(null);
   const [look, setLook] = useState<Look>(savedLook);
-  const [dialog, setDialog] = useState<"add" | "download" | "style" | "qr" | "meals" | "arrivals" | "night" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "download" | "style" | "qr" | "meals" | null>(null);
   /** The version whose comparison was closed. The next late change brings a new one. */
   const [closed, setClosed] = useState<number | null>(null);
   const [sharing, setSharing] = useState<ShareMode | null>(null);
@@ -191,9 +191,9 @@ export function PlanPage({ id }: { id: string }) {
     target: StoredEvent,
     label: string,
     list: SolveRequest,
-    build: "latest" | ((clean: SolveRequest) => SolveRequest),
+    build: Build,
     trial = false,
-  ) {
+  ): Promise<boolean> {
     setBusy(label);
     setElapsed(0);
     setNotice(null);
@@ -213,9 +213,11 @@ export function PlanPage({ id }: { id: string }) {
           seconds: (performance.now() - started) / 1000,
           version: next.version,
         });
-      } else if (status === "CONFLICT") setNotice({ kind: "conflict" });
+        return true;
+      }
+      if (status === "CONFLICT") setNotice({ kind: "conflict" });
       else if (status === "INFEASIBLE" || status === "INVALID") {
-        setNotice({ kind: "refused", attempt, trial });
+        setNotice({ kind: "refused", attempt, trial, list, build });
         if (!trial && !target.saved) {
           const title = PROBLEM_TITLES[problems?.[0]?.code ?? ""];
           saveEvent({ ...target, blocked: title ?? "The guest list needs fixing" });
@@ -226,6 +228,7 @@ export function PlanPage({ id }: { id: string }) {
     } finally {
       setBusy(null);
     }
+    return false;
   }
 
   function seatEveryone(target: StoredEvent) {
@@ -275,6 +278,22 @@ export function PlanPage({ id }: { id: string }) {
 
   const tryImpossible = () =>
     run(event, "Checking the impossible guest list.", impossibleWedding, (clean) => ({ ...clean, eventId: impossibleWedding.eventId }), true);
+
+  async function useWay(way: Way, refused: Extract<Notice, { kind: "refused" }>) {
+    const fixed = changeList(way, refused.list);
+    const rules = way.steps.reduce((all, s) => ({ ...all, ...s.rules }), event!.rules ?? DEFAULT_RULES);
+    if (refused.trial) {
+      const { type, date, time, venue, city } = event!;
+      const made = newEventId("Impossible wedding");
+      saveEvent({ id: made, name: "Impossible wedding, fixed", type, date, time, venue, city, rules, request: fixed });
+      seatOnArrival.add(made);
+      go(links.plan(made));
+      return;
+    }
+    const hall = event!.hall && hallWith(event!.hall, fixed.tables);
+    // The event only changes once everyone has a seat.
+    if (await run({ ...event!, rules }, "Putting the fix in place.", fixed, refused.build)) saveEvent({ ...getEvent(id)!, rules, hall });
+  }
 
   function startOver() {
     forgetPlan(id);
@@ -339,6 +358,9 @@ export function PlanPage({ id }: { id: string }) {
           }}
           onDismiss={() => setNotice(null)}
         />
+      )}
+      {!busy && notice?.kind === "refused" && notice.attempt.result.status === "INFEASIBLE" && (
+        <WaysOut attempt={notice.attempt} event={event.name} trial={notice.trial} disabled={working} onUse={(way) => useWay(way, notice)} />
       )}
       {progress && (busy || notice) && <WorkflowProgress progress={progress} running={!!busy} />}
 
@@ -433,25 +455,6 @@ export function PlanPage({ id }: { id: string }) {
 
           {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && closed !== plan.version && (
             <RepairComparison key={plan.version} current={current} onClose={() => setClosed(plan.version)} />
-          )}
-
-          {plan && (
-            <section className="shows" aria-label="See the plan in action">
-              <button type="button" disabled={working} onClick={() => setDialog("arrivals")}>
-                <Icon name="play" />
-                <span>
-                  <b>Watch them arrive</b>
-                  <span>The doors open, and {people(seated)} walk to their own seats.</span>
-                </span>
-              </button>
-              <button type="button" disabled={working} onClick={() => setDialog("night")}>
-                <Icon name="bolt" />
-                <span>
-                  <b>Test the wedding night</b>
-                  <span>A table breaks, two guests fall out. Will the plan cope?</span>
-                </span>
-              </button>
-            </section>
           )}
 
           <Panel
@@ -658,8 +661,6 @@ export function PlanPage({ id }: { id: string }) {
       {dialog === "meals" && plan && (
         <MealsDialog name={event.name} views={views} printHref={links.print(id, { sheets: "meals" })} onClose={() => setDialog(null)} />
       )}
-      {dialog === "arrivals" && plan && <Arrivals name={event.name} views={views} checks={checks} onClose={() => setDialog(null)} />}
-      {dialog === "night" && current && <NightTest name={event.name} current={current} onClose={() => setDialog(null)} />}
       {dialog === "style" && <StyleDialog look={look} onChoose={setLook} onClose={() => setDialog(null)} />}
       {sharing && plan && <ShareDialog event={event} list={list} views={views} mode={sharing} onClose={() => setSharing(null)} />}
       {dialog === "qr" && plan && <QrDialog event={event} onClose={() => setDialog(null)} />}

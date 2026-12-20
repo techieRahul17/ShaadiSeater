@@ -1,4 +1,4 @@
-import type { AssistantAction, AssistantQuestion, Guest, Party, Plan, SolveRequest } from "../api/types";
+import type { AssistantAction, AssistantQuestion, Guest, Party, Plan, SolveRequest, Table } from "../api/types";
 import { MEAL_LABELS } from "./meals";
 import { WARM_TARGET, guestName, readableMessage, shortName } from "./plan";
 import type { Attempt, LoadedPlan } from "./plans";
@@ -46,6 +46,8 @@ function mutualApart(guests: Guest[]) {
   return apart;
 }
 
+const isWarm = (t: Table) => (t.warmth ?? 5) >= WARM_TARGET && t.zone !== "door";
+
 export interface Change {
   list: SolveRequest;
   /** Seated guests a warm seat was just asked for. The solver moves a few more people for them. */
@@ -79,7 +81,7 @@ export function applyActions(list: SolveRequest, actions: AssistantAction[]): Ch
   for (const a of actions) {
     if (a.type === "add_guests") {
       const name = a.family || (a.names.length > 1 ? `${a.names[0].split(" ").at(-1)} family` : "");
-      const known = [...parties.values()].filter((p) => p.name === name);
+      const known = [...parties.values()].filter((p) => (a.partyId ? p.id === a.partyId : p.name === name));
       const party = known.length === 1 ? known[0].id : name ? freshId("P", parties, 3) : undefined;
       if (party && known.length !== 1) parties.set(party, { id: party, name, keepTogether: true });
       for (const name of a.names) {
@@ -109,6 +111,9 @@ export function applyActions(list: SolveRequest, actions: AssistantAction[]): Ch
         edit(id, a.on ? {} : { keepApart: now.filter((o) => !a.guestIds.includes(o)) });
       }
     } else if (a.type === "need") {
+      // The newer wish wins: whoever was put at a cold table by hand may leave it again.
+      const good = new Set(list.tables.filter((t) => (a.need === "warm" ? isWarm(t) : t.accessible)).map((t) => t.id));
+      if (a.on) withFamily(a.guestIds).filter((id) => !good.has(guests.get(id)?.tableId ?? "")).forEach(unpin);
       for (const id of a.guestIds) {
         edit(id, a.need === "warm" ? { warmthPriority: a.on } : { wheelchair: a.on });
         if (a.need === "warm" && a.on) seekWarmth.add(id);
@@ -181,7 +186,7 @@ export function whatHappened(actions: AssistantAction[], change: Change, before:
     const be = is(a.guestIds);
     if (a.type === "seat") {
       const table = tables.get(a.tableId);
-      const isCold = !!table && ((table.warmth ?? 5) < WARM_TARGET || table.zone === "door");
+      const isCold = !!table && !isWarm(table);
       const feelIt = request.guests.filter(
         (g) => isCold && (g.elderly || g.warmthPriority) && plan.assignments[g.id] === a.tableId && before.plan.assignments[g.id] !== a.tableId && (a.guestIds.includes(g.id) || brought(a.guestIds)),
       );
@@ -215,7 +220,7 @@ export function whatHappened(actions: AssistantAction[], change: Change, before:
     } else {
       const cold = a.guestIds.filter((id) => {
         const t = tables.get(plan.assignments[id]);
-        return !t || (t.warmth ?? 5) < WARM_TARGET || t.zone === "door";
+        return !t || !isWarm(t);
       });
       said.push(
         cold.length === 0
@@ -231,6 +236,17 @@ export function whatHappened(actions: AssistantAction[], change: Change, before:
   if (others) said.push(`${others} other ${others === 1 ? "guest" : "guests"} changed table to make room.`);
   else if (plan.moved.length || plan.newlySeated.length) said.push("Nobody else moved.");
   return said.join(" ");
+}
+
+/** What was asked for, said in full. For when the words themselves were only "him" or "the second one". */
+export function inFull(actions: AssistantAction[], request: SolveRequest): string | null {
+  const [a] = actions;
+  if (actions.length !== 1 || !("guestIds" in a)) return null;
+  const who = whoAre(a.guestIds, request);
+  if (a.type === "seat") return `Seat ${who} at ${request.tables.find((t) => t.id === a.tableId)?.name ?? a.tableId}`;
+  if (a.type === "need") return `Find ${a.need === "warm" ? "a warm seat" : "a step-free table"} for ${who}`;
+  if (a.type === "keep_apart" && a.on) return `Keep ${who} and ${whoAre(a.otherIds, request)} apart`;
+  return null;
 }
 
 /** Why nothing changed, in the planner's own names. */

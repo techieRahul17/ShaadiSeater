@@ -161,6 +161,15 @@ export async function planFromScratch(current: LoadedPlan): Promise<void> {
   current.scratch = { plan: result.plan, seconds };
 }
 
+/** Solve a changed list without saving it, with the event's own settings, so using the fix gives this very plan. */
+export async function testFix(event: string, request: SolveRequest): Promise<JobResult> {
+  const started = performance.now();
+  const result = await solveAndWait({ ...request, baseVersion: 0, dryRun: true }, options());
+  const guests = request.guests.filter((g) => g.rsvp !== "no").length;
+  recordRun({ event, what: "Testing a fix", guests, seconds: (performance.now() - started) / 1000 }, result);
+  return result;
+}
+
 export function errorText(e: unknown): string {
   // fetch() rejects with a TypeError when the server can't be reached at all.
   if (e instanceof TypeError) return "The seating service isn't answering. Check your connection, then try again.";

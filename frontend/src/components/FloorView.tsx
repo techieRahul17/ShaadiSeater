@@ -24,10 +24,6 @@ interface Props {
   onGrab?: Grab;
   /** Someone is on their way to another table. */
   moving?: Moving | null;
-  /** Only these guests have sat down so far. Everyone, unless given. */
-  present?: Set<string>;
-  /** Tables that can't be used any more. */
-  broken?: string[];
 }
 
 export interface Moving {
@@ -64,7 +60,7 @@ interface Point {
 }
 
 /** Scale the room so the closest two tables are PITCH apart and nothing overlaps. */
-export function layOut(tables: TableView[], sideways: boolean) {
+function layOut(tables: TableView[], sideways: boolean) {
   if (tables.length === 0) return { at: new Map<string, Point>(), width: 600, height: 400 };
   let closest = Infinity;
   tables.forEach((a, i) => {
@@ -101,9 +97,6 @@ function zoneCentre(tables: TableView[], at: Map<string, Point>, zone: string, a
   const along = tables.filter((t) => t.zone === zone).map((t) => at.get(t.id)![axis]);
   return along.length ? (Math.min(...along) + Math.max(...along)) / 2 : null;
 }
-
-/** Where along the wall the door is. */
-export const doorOf = (tables: TableView[], at: Map<string, Point>, sideways: boolean) => zoneCentre(tables, at, "door", sideways ? "y" : "x");
 
 /** A gentle curve between two tables, stopping at the edge of each one. */
 function journey(from: Point, to: Point): string {
@@ -155,8 +148,7 @@ function Seats({
   changesOnly,
   onGrab,
   moving,
-  present,
-}: Pick<Props, "look" | "focus" | "highlightedGuest" | "changesOnly" | "onGrab" | "moving" | "present"> & { table: TableView }) {
+}: Pick<Props, "look" | "focus" | "highlightedGuest" | "changesOnly" | "onGrab" | "moving"> & { table: TableView }) {
   const places = Math.max(table.capacity, table.guests.length);
   const room = (Math.PI * SEAT_RING) / Math.max(places, 1) - 0.6;
   const r = look === "initials" ? Math.min(9.5, room) : Math.min(5, room);
@@ -164,9 +156,9 @@ function Seats({
     const angle = (i / places) * 2 * Math.PI - Math.PI / 2;
     const spot = `translate(${(Math.cos(angle) * SEAT_RING).toFixed(2)} ${(Math.sin(angle) * SEAT_RING).toFixed(2)})`;
     const g = table.guests[i];
-    if (!g || (present && !present.has(g.id))) return <circle key={`empty-${i}`} className="seat-empty" r={look === "initials" ? r - 1 : r} transform={spot} />;
+    if (!g) return <circle key={`empty-${i}`} className="seat-empty" r={look === "initials" ? r - 1 : r} transform={spot} />;
     // A full plan fills the room outwards from the fire; a re-solve waits for the paths to be drawn.
-    const delay = present ? 0 : changesOnly ? 700 + i * 25 : (10 - table.warmth) * 60 + i * 12;
+    const delay = changesOnly ? 700 + i * 25 : (10 - table.warmth) * 60 + i * 12;
     return (
       <g key={g.id} transform={spot} className={onGrab && "seat-grab"} onPointerDown={onGrab && ((e) => onGrab(e, g.id))}>
         <title>{g.name}</title>
@@ -219,8 +211,6 @@ export function FloorView({
   onSelect,
   onGrab,
   moving,
-  present,
-  broken,
 }: Props) {
   const arrow = useId();
   // On a phone the room is turned on its side, so the tables stay large enough to tap.
@@ -288,7 +278,7 @@ export function FloorView({
         return (
           <g
             key={t.id}
-            className={`${tableClass(t.id, selected === t.id, moving)}${broken?.includes(t.id) ? " table--broken" : ""}`}
+            className={tableClass(t.id, selected === t.id, moving)}
             data-table={t.id}
             transform={`translate(${p.x} ${p.y})`}
             // Without onSelect the plan is only a picture, so tables aren't offered as buttons.
@@ -312,13 +302,13 @@ export function FloorView({
               {shortName(t.name)}
             </text>
             <text className="cloth__count" y={16}>
-              {broken?.includes(t.id) ? "Broken" : `${present ? t.guests.filter((g) => present.has(g.id)).length : t.guests.length}/${t.capacity}`}
+              {t.guests.length}/{t.capacity}
             </text>
             <g key={planKey}>
               {look === "ring" ? (
                 <Ring table={t} changed={t.guests.some((g) => g.isNew || g.moved)} />
               ) : (
-                <Seats table={t} look={look} focus={focus} highlightedGuest={highlightedGuest} changesOnly={changesOnly} onGrab={onGrab} moving={moving} present={present} />
+                <Seats table={t} look={look} focus={focus} highlightedGuest={highlightedGuest} changesOnly={changesOnly} onGrab={onGrab} moving={moving} />
               )}
             </g>
           </g>

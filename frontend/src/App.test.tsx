@@ -4,7 +4,8 @@ import App from "./App";
 import * as client from "./api/client";
 import type { Plan, Progress, RunCost, SolveRequest, StepState } from "./api/types";
 import template from "../../data/templates/guest-list-template.csv?raw";
-import { allEvents, forgetEvents, nameFromId, newEventId } from "./lib/events";
+import { allEvents, demoWedding, forgetEvents, nameFromId, newEventId, saveEvent } from "./lib/events";
+import { DEFAULT_HALL, buildTables } from "./lib/hall";
 import { forgetPlan } from "./lib/plans";
 
 const plan = (extra: Partial<Plan> = {}): Plan => ({
@@ -132,28 +133,6 @@ describe("seating plan", () => {
     expect(screen.getByRole("heading", { name: "Repairing the plan spared 2 guests a move" })).toBeInTheDocument();
   });
 
-  it("shows the guests arriving, and rehearses the wedding night without saving", async () => {
-    solve.mockResolvedValueOnce(solved());
-    await openDemo();
-    expect(screen.queryByRole("button", { name: /Watch them arrive/ })).not.toBeInTheDocument();
-    fireEvent.click(button("Seat everyone"));
-    await screen.findByText("Everyone has a seat.");
-
-    fireEvent.click(button(/Watch them arrive/));
-    // No canvas here, so everybody is seated at once, as for anyone who asked for less motion.
-    expect(await screen.findByRole("button", { name: "Watch again" })).toBeInTheDocument();
-    fireEvent.click(button("Close"));
-    expect(screen.queryByRole("button", { name: "Watch again" })).not.toBeInTheDocument();
-
-    solve.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    fireEvent.click(button(/Test the wedding night/));
-    expect(await screen.findByText(/seating service isn't answering/)).toBeInTheDocument();
-    expect(solve.mock.calls[1][0]).toMatchObject({ mode: "incremental", dryRun: true, baseVersion: 0 });
-    expect(button("Run it again")).toBeInTheDocument();
-    fireEvent.click(button("Close"));
-    expect(allEvents()[0].saved?.version).toBe(1);
-  });
-
   it("brings the plan back after a reload", async () => {
     solve.mockResolvedValueOnce(solved());
     const page = await openDemo();
@@ -197,6 +176,44 @@ describe("seating plan", () => {
     expect(await screen.findByText("This guest list can't be seated.")).toBeInTheDocument();
     expect(screen.getByText("Too many guests")).toBeInTheDocument();
     expect(screen.getByText("388 of 388 attending")).toBeInTheDocument();
+  });
+
+  it("finds a fix that works for an impossible list, and turns it into an event", async () => {
+    await openDemo();
+    solve.mockResolvedValueOnce({ status: "INFEASIBLE", problems: [{ code: "OVER_CAPACITY", severity: "error", message: "16 over." }] });
+    solve.mockResolvedValueOnce(solved()).mockResolvedValueOnce({ status: "FAILED" }).mockResolvedValueOnce({ status: "FAILED" });
+    fireEvent.click(button("Try an impossible list"));
+    const use = await screen.findByRole("button", { name: "Use this fix: Add 2 tables of 10" });
+    await waitFor(() => expect(solve).toHaveBeenCalledTimes(4));
+    expect(solve.mock.calls[1][0]).toMatchObject({ dryRun: true, baseVersion: 0 });
+    expect(solve.mock.calls[1][0].tables).toHaveLength(42);
+    expect(screen.getAllByRole("button", { name: /^Use this fix/ })).toHaveLength(1);
+
+    solve.mockResolvedValueOnce(solved());
+    fireEvent.click(use);
+    await visit(window.location.hash);
+    expect(await screen.findByRole("heading", { name: "Impossible wedding, fixed" })).toBeInTheDocument();
+    expect(await screen.findByText("Everyone has a seat.")).toBeInTheDocument();
+    expect(solve.mock.calls[4][0].tables).toHaveLength(42);
+    expect(solve.mock.calls[4][0].dryRun).toBeUndefined();
+    expect(allEvents()).toHaveLength(2);
+    expect(allEvents()[0].saved).toBeUndefined();
+  });
+
+  it("fixes the event itself when its own guests don't fit", async () => {
+    solve.mockResolvedValueOnce({ status: "INFEASIBLE", problems: [{ code: "OVER_CAPACITY", severity: "error", message: "over" }] });
+    solve.mockResolvedValueOnce(solved()).mockResolvedValueOnce({ status: "FAILED" });
+    const demo = allEvents()[0];
+    saveEvent({ ...demo, hall: DEFAULT_HALL, request: { ...demoWedding, tables: buildTables({ ...DEFAULT_HALL, groups: [{ seats: 10, tables: 38 }] }) } });
+    await openDemo();
+    fireEvent.click(button("Seat everyone"));
+    const use = await screen.findByRole("button", { name: "Use this fix: Add 1 table of 10" });
+    solve.mockResolvedValueOnce(solved());
+    await waitFor(() => expect(use).toBeEnabled());
+    fireEvent.click(use);
+    expect(await screen.findByText("Everyone has a seat.")).toBeInTheDocument();
+    expect(allEvents()[0].request?.tables).toHaveLength(39);
+    await waitFor(() => expect(allEvents()[0].hall?.groups).toEqual([{ seats: 10, tables: 39 }]));
   });
 
   it("shows the AWS workflow live, then how long each step took", async () => {

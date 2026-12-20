@@ -42,7 +42,7 @@ Only `eventId`, `tables` and `guests` are required.
 | `guests[].keepApart` | Guest ids. Listing the rule on one side is enough. |
 | `guests[].locked`, `guests[].tableId` | Together, pin a guest to a table. |
 | `seekWarmth` | Incremental mode only. Guest ids a warm seat was just asked for. Their current table doesn't hold them back as much, so a few extra guests may move. |
-| `dryRun` | `true` solves and returns a plan but saves nothing, so `version` is only the number it would have had. Used to compare a repair with planning from scratch. |
+| `dryRun` | `true` solves and returns a plan but saves nothing, so `version` is only the number it would have had. Used to compare a repair with planning from scratch, and to test fixes for an impossible list. |
 | `previousAssignments` | Incremental mode only. Maps guest id to table id. If omitted, the guests' `tableId` values are used, then the saved plan at `baseVersion`. |
 
 | Response | When |

@@ -92,7 +92,7 @@ it("makes a spoken change through the solver, says what happened, and can undo i
 
   solve.mockResolvedValueOnce(solved({ version: 3, mode: "incremental" }));
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  expect(await screen.findByText(/^Undone: .seat Vikram Sharma at table 10./)).toBeInTheDocument();
+  expect(await screen.findByText(/^Undone: .Seat Vikram Sharma at table 10./)).toBeInTheDocument();
   expect(solve.mock.calls[2][0]).toMatchObject({ baseVersion: 2, previousAssignments: { G0003: "T31" }, options: { iterations: 0 } });
   expect(requestOf(getEvent(id)!).guests.find((g) => g.id === "G0003")!.locked).toBeUndefined();
   expect(ask).toHaveBeenCalledTimes(1);
@@ -112,6 +112,22 @@ it("answers a question, points at the guest and stays quiet when it was typed", 
   type("Is he elderly?");
   await screen.findByText("Yes.");
   expect(ask.mock.calls[1][0].history.map((t) => t.text)).toEqual(["Where is Vikram?", "Vikram is at Table 31."]);
+});
+
+it("asks which person, takes a tap as the answer, and knows who him is afterwards", async () => {
+  ask.mockResolvedValueOnce(answer({ reply: "Sharma could be Vikram Sharma, Dadaji Ramprasad Sharma, Dadiji Kamala Sharma. Say it again with the full name.", engine: "basic" }));
+  type("Move Sharma to table 10");
+  ask.mockResolvedValueOnce(seatVikram);
+  solve.mockResolvedValueOnce(solved({ version: 2, mode: "incremental", assignments: { G0003: "T10", G0010: "T03" } }));
+  fireEvent.click(await screen.findByRole("button", { name: "Vikram Sharma, Table 31" }));
+  expect(await screen.findByText(/^Vikram Sharma is at Table 10 now/)).toBeInTheDocument();
+  expect(ask.mock.calls[1][0].message).toBe("Move Vikram Sharma to table 10");
+  expect(screen.queryByRole("list", { name: "Answers" })).not.toBeInTheDocument();
+
+  ask.mockResolvedValueOnce(answer({ reply: "Vikram Sharma is at Table 10.", engine: "basic" }));
+  type("Where is he sitting?");
+  await screen.findByText("Vikram Sharma is at Table 10.");
+  expect(ask.mock.calls[2][0].message).toBe("Where is Vikram Sharma sitting");
 });
 
 it("keeps the conversation when the chat is closed and opened again", async () => {

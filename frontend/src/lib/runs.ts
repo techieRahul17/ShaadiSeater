@@ -4,7 +4,7 @@ import type { JobResult, RunCost } from "../api/types";
 export interface Run {
   at: number;
   event: string;
-  what: "Seat everyone" | "Late change" | "Comparison" | "Wedding night test";
+  what: "Seat everyone" | "Late change" | "Comparison" | "Testing a fix";
   outcome: string;
   guests: number;
   seconds: number;

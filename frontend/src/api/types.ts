@@ -141,7 +141,8 @@ export type AssistantAction =
   | { type: "keep_family_together"; partyId: string; on: boolean }
   | { type: "need"; guestIds: string[]; need: "warm" | "wheelchair"; on: boolean }
   | { type: "attendance"; guestIds: string[]; coming: boolean }
-  | { type: "add_guests"; family: string; names: string[] };
+  /** `partyId` is set on this page, when several families share the name. */
+  | { type: "add_guests"; family: string; names: string[]; partyId?: string };
 
 export interface AssistantQuestion {
   message: string;

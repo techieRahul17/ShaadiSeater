@@ -1,3 +1,4 @@
+import type { SolveRequest } from "../api/types";
 import { readableMessage } from "../lib/plan";
 import type { Attempt } from "../lib/plans";
 import type { NewReplies } from "../lib/replies";
@@ -14,10 +15,13 @@ export const PROBLEM_TITLES: Record<string, string> = {
   COULD_NOT_PLACE: "Some guests don't fit",
 };
 
+/** How a guest list becomes what the solver is asked. */
+export type Build = "latest" | ((clean: SolveRequest) => SolveRequest);
+
 export type Notice =
   | { kind: "solved"; incremental: boolean; seated: number; added: number; moved: number; seconds: number; version: number }
   /** ``trial``: the impossible list, which isn't this event's own guest list. */
-  | { kind: "refused"; attempt: Attempt; trial: boolean }
+  | { kind: "refused"; attempt: Attempt; trial: boolean; list: SolveRequest; build: Build }
   | { kind: "replies"; news: NewReplies }
   /** Another planner saved. */
   | { kind: "newer"; version: number }
@@ -105,7 +109,7 @@ export function NoticeFlash({ notice, hasPlan, editHref, onReload, onDismiss }: 
           ) : undefined
         }
       >
-        Nothing was saved{hasPlan && ", and the plan below hasn't changed"}. Fix {problems.length === 1 ? "this" : "these"} first:
+        Nothing was saved{hasPlan && ", and the plan below hasn't changed"}. {result.status === "INVALID" ? "Fix this first:" : "Here is why:"}
       </Flash>
       {problems.map((p) => (
         <Alert key={p.code + p.message} tone="error" title={PROBLEM_TITLES[p.code] ?? "Needs fixing"}>
