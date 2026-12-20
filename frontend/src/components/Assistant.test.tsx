@@ -103,7 +103,9 @@ it("answers a question, points at the guest and stays quiet when it was typed", 
   type("Where is Vikram?");
   expect(await screen.findByText("Vikram is at Table 31.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: /Table 31/ })).toBeInTheDocument();
-  expect(screen.getByText(/Amazon Bedrock isn't connected/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Which tables have free seats?" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "What can I ask?" }));
+  expect(screen.getByRole("button", { name: "Which tables have free seats?" })).toBeInTheDocument();
   expect(spoken).toEqual([]);
   expect(solve).toHaveBeenCalledTimes(1);
 

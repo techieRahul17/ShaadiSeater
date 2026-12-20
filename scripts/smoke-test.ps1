@@ -101,7 +101,7 @@ $said = Invoke-RestMethod -Method Post -Uri "$ApiUrl/assistant" -ContentType "ap
 Check (@($said.actions).Count -eq 1 -and $said.actions[0].type -eq "seat" -and $said.actions[0].tableId -eq "T10") "one action: seat them at table 10"
 if ($said.engine -eq "bedrock") { Write-Host "  Answered by Amazon Bedrock ($($said.model))" }
 else {
-    Write-Host "  NOTE  Bedrock did not answer, so the simple reader did. To see why, run .\scripts\check-bedrock.ps1" -ForegroundColor Yellow
+    Write-Host "  NOTE  Answered by the built-in reader, because Bedrock is not connected. To see why, run .\scripts\check-bedrock.ps1" -ForegroundColor Yellow
     foreach ($t in @($said.tried)) { if ($t) { Write-Host "        $($t.model): $($t.error)" -ForegroundColor Yellow } }
 }
 

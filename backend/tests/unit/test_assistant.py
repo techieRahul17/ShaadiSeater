@@ -19,9 +19,9 @@ BODY = {
         {"id": "P3", "name": "Mehta family"},
     ],
     "guests": [
-        {"id": "G1", "name": "Ramesh Chacha", "partyId": "P1", "tableId": "T21", "rsvp": "yes"},
-        {"id": "G2", "name": "Geeta Chachi", "partyId": "P1", "tableId": "T21", "rsvp": "yes"},
-        {"id": "G3", "name": "Arjun Mehta", "partyId": "P2", "tableId": "T10", "rsvp": "yes", "needs": ["wheelchair"]},
+        {"id": "G1", "name": "Ramesh Chacha", "partyId": "P1", "tableId": "T21", "rsvp": "yes", "needs": ["eats Veg"]},
+        {"id": "G2", "name": "Geeta Chachi", "partyId": "P1", "tableId": "T21", "rsvp": "yes", "needs": ["eats Veg"]},
+        {"id": "G3", "name": "Arjun Mehta", "partyId": "P2", "tableId": "T10", "rsvp": "yes", "needs": ["wheelchair", "eats Jain"]},
         {"id": "G4", "name": "Neha Mehta", "partyId": "P3", "tableId": "T21", "rsvp": "pending"},
         {"id": "G5", "name": "Dadiji Kamala Sharma", "tableId": "T10", "rsvp": "yes", "apartFrom": ["G1"]},
         {"id": "G6", "name": "Suresh Iyer", "tableId": None, "rsvp": "no"},
@@ -57,6 +57,18 @@ def said(text):
         ("Arjun Mehta can't come", {"type": "attendance", "guestIds": ["G3"], "coming": False}),
         ("Suresh is coming after all", {"type": "attendance", "guestIds": ["G6"], "coming": True}),
         ("Split Ramesh Chacha's family", {"type": "keep_family_together", "partyId": "P1", "on": False}),
+        ("Could you shift Dadi over to ten please", {"type": "seat", "guestIds": ["G5"], "tableId": "T10"}),
+        ("Can Ramesh Chacha's family sit at table 10?", {"type": "seat", "guestIds": ["G1", "G2"], "tableId": "T10"}),
+        ("Ramesh Chacha should sit with Arjun Mehta", {"type": "seat", "guestIds": ["G1"], "tableId": "T10"}),
+        ("Neha Mehta to table 10", {"type": "seat", "guestIds": ["G4"], "tableId": "T10"}),
+        ("Ramesh Chacha and Suresh Iyer are not talking", {"type": "keep_apart", "guestIds": ["G1"], "otherIds": ["G6"], "on": True}),
+        ("Dadi is feeling cold", {"type": "need", "guestIds": ["G5"], "need": "warm", "on": True}),
+        ("Move Dadi closer to the fireplace", {"type": "need", "guestIds": ["G5"], "need": "warm", "on": True}),
+        ("Geeta Chachi can't climb steps", {"type": "need", "guestIds": ["G2"], "need": "wheelchair", "on": True}),
+        ("Ramesh Chacha's family has cancelled", {"type": "attendance", "guestIds": ["G1", "G2"], "coming": False}),
+        ("Arjun Mehta won't be able to make it", {"type": "attendance", "guestIds": ["G3"], "coming": False}),
+        ("Add Rohan and Tara Rao to Ramesh Chacha's family", {"type": "add_guests", "family": "Ramesh Chacha's family", "names": ["Rohan", "Tara Rao"]}),
+        ("Add two guests from the Verma family", {"type": "add_guests", "family": "Verma family", "names": ["Guest 1 of Verma family", "Guest 2 of Verma family"]}),
         ("Let Ramesh Chacha sit anywhere", {"type": "unpin", "guestIds": ["G1"]}),
     ],
 )
@@ -64,9 +76,28 @@ def test_everyday_commands(text, action):
     assert said(text) == {"reply": "", "actions": [action], "show": None}
 
 
+def test_two_people_can_swap_tables():
+    assert said("Swap Ramesh Chacha and Arjun Mehta")["actions"] == [
+        {"type": "seat", "guestIds": ["G1"], "tableId": "T10"},
+        {"type": "seat", "guestIds": ["G3"], "tableId": "T21"},
+    ]
+
+
+@pytest.mark.parametrize("text", ["Remove Ramesh Chacha from table 21", "Dadi should not sit at table 21", "Don't move Dadi to table 21", "Is Dadi at table 21?"])
+def test_sentences_it_must_not_get_backwards(text):
+    assert said(text)["actions"] == []
+
+
 @pytest.mark.parametrize(
     ("text", "reply", "show"),
     [
+        ("How many Jain meals do we need?", "1 guest wants the Jain meal.", None),
+        ("How many vegetarians at table 21?", "2 guests at Table 21 want the veg meal.", {"tableId": "T21"}),
+        ("Who hasn't replied yet?", "1 guest has not replied yet: Neha Mehta.", None),
+        ("Which tables have free seats?", "3 tables have room. Free seats: Table 10 has 8, Table 21 has 7, Head table has 4.", {"tableId": "T10"}),
+        ("Which table has 9 free seats?", "No table has 9 free seats.", None),
+        ("Who is sitting with Neha Mehta?", "At Table 21: Ramesh Chacha, Geeta Chachi.", {"tableId": "T21"}),
+        ("Is Suresh coming?", "Suresh Iyer is not coming.", None),
         ("Where is Dadi?", "Dadiji Kamala Sharma is at Table 10.", {"tableId": "T10", "guestId": "G5"}),
         ("Who is at table 10?", "Table 10: Arjun Mehta, Dadiji Kamala Sharma. 8 seats are free.", {"tableId": "T10"}),
         ("How many seats are free?", "19 seats are free.", None),
@@ -84,6 +115,8 @@ def test_questions_change_nothing(text, reply, show):
         ("The Mehta family is not coming", "at Table 10 and Table 21"),
         ("Seat Vikram at table 10", "can't find vikram"),
         ("Seat Arjun Mehta at table 99", "no table 99"),
+        ("Seat Ramesh Chaacha at table 10", "Did you mean Ramesh Chacha?"),
+        ("Add Rohan to the Mehta family", "at Table 10 and Table 21"),
         ("Sing me a song", basic.HELP),
     ],
 )

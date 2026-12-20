@@ -7,7 +7,7 @@ Seats a 400-guest winter wedding in seconds, and absorbs a late RSVP without res
 
 **Live app:** <https://shaadiseating.amplify.app>
 
-Built for **Winter Hacks** (WeMakeDevs and AWS Builder Center) on Amazon Bedrock, AWS Lambda, Step Functions, DynamoDB, API Gateway and Amplify.
+Built for **Winter Hacks** (WeMakeDevs and AWS Builder Center) on AWS Lambda, Step Functions, DynamoDB, API Gateway and Amplify, with an assistant that is ready for Amazon Bedrock.
 
 ![Floor plan after a late family of six is added: nine guests moved, every constraint still met](assets/late-rsvp.png)
 
@@ -35,13 +35,13 @@ Then, the night before, another family of six says yes. Planning again from scra
 ## What it does
 
 - **Plans the whole room.** Seats every attending guest while respecting capacity, accessibility, families and keep-apart pairs.
+- **Ask me: run the wedding by voice.** Press the microphone, or type: "Seat Ramesh Chacha's family at table 10", "Suresh Mama and Ramesh Chacha are not talking", "Add two guests to Ramesh Chacha's family", "How many Jain meals do we need?". It matches names to your guest list, asks when two people fit, and says aloud what really happened. The solver checks every rule before anyone moves, and one click undoes it.
 - **Keeps the plan stable.** A late RSVP or a cancellation repairs the existing plan, moving as few people as possible and never more than a limit you set.
 - **Proves the repair was worth it.** After a late change, one click plans the same list from scratch without saving it, and shows how many guests each approach moves.
 - **Explains the impossible.** When no plan can exist, it names the exact reason and shortfall instead of quietly dropping a guest.
 - **Takes your own guest list.** Describe the hall, upload a CSV and get a plan. A mistake in the file is reported with its row number.
 - **Shows its work.** Open a table to see who sits there and what they need, or highlight every warm seat, wheelchair user or keep-apart pair on the floor plan.
 - **Shows the cloud at work.** While a plan is made, the page follows the Step Functions workflow live: each step, how long it took, and the parallel searches finishing one by one. A refused list shows the exact step that stopped it.
-- **Does what you say.** Press the microphone, or type, and say it in your own words: "Seat Ramesh Chacha's family at table 10", "Keep those two apart", "Dadi needs a warm seat". A model on Amazon Bedrock works out who and what you mean and asks if it isn't sure. The solver makes the change and checks every rule, and the app says aloud what really happened. One click undoes it.
 - **Moves by hand, too.** Drag a guest, from their seat or the list, onto another table. Their family comes along, tables that can't work are faded with the reason, and the solver repairs the rest of the room around the choice. On a phone, use the Move button.
 - **Asks who is coming.** Each family gets a WhatsApp message with its own link, taps Coming or Not coming, and the seating updates by itself. A cancellation frees the seat and moves nobody else. The planner's page picks up the reply within seconds.
 - **Counts the meals.** Guests choose veg, Jain or non-veg when they reply. The planner sees the totals and the plates for each table, and prints a one-page kitchen sheet or downloads a spreadsheet for the caterers. The counts follow every change to the seating.
@@ -126,7 +126,7 @@ Open <http://localhost:5173>, then:
 3. Select **Add a late family** and follow the arrows to see how few guests move.
 4. Select **Compare with starting again** to see how many would have moved without the repair.
 5. Select **Try an impossible list** to see why it is refused, and which step refused it.
-6. Type in the bar at the bottom, or press its microphone in Chrome or Edge: "Seat Ramesh Chacha's family at table 10". Then select **Undo**.
+6. In the **Ask me** panel, type or press the microphone in Chrome or Edge: "Seat Ramesh Chacha's family at table 10". Then select **Undo**.
 7. Drag a guest's seat to another table, and watch the solver make room.
 8. Select **Ask on WhatsApp** and copy a family's link. Open it in a second window, choose **Not coming** for someone and a meal for the others, then send the reply. The first window updates by itself.
 9. Select **WhatsApp**, then **Send seats**, to see each family's message. The families that moved are first.
@@ -134,7 +134,7 @@ Open <http://localhost:5173>, then:
 11. Select **Download** to preview the printed sheets.
 12. Open <http://localhost:5173/#/admin> to see what each run would cost on AWS.
 
-The local server runs the same solver code as the cloud workflow and serves the same API. Without AWS credentials the assistant uses a small built-in reader that knows everyday sentences; with Bedrock it understands free speech. The server keeps plans in memory, so they are lost when it stops.
+The local server runs the same solver code as the cloud workflow and serves the same API. The assistant needs no AWS account: its built-in reader knows the sentences planners use. The server keeps plans in memory, so they are lost when it stops.
 
 To run the solver with no server at all, from `backend`:
 
@@ -149,7 +149,7 @@ flowchart LR
     UI["React app<br/>(Amplify Hosting)"] -->|"POST /solve<br/>GET /plan/{jobId}"| GW["API Gateway"]
     GW --> API["API Lambdas"]
     API -->|"start and check a solve"| SFN
-    API -->|"what did they mean?"| BR["Amazon Bedrock"]
+    API -.->|"free speech (optional)"| BR["Amazon Bedrock"]
     API -->|"read latest plan"| DB[("DynamoDB<br/>versioned plans")]
 
     subgraph SFN["Step Functions workflow"]
@@ -169,7 +169,7 @@ flowchart LR
 | Service | Why it is here |
 |---|---|
 | **Step Functions** | Runs the solve as visible, retryable steps. The API reads the execution history so the page can show each step live. A Map state runs several searches in parallel and the best result wins. Guest lists and plans are compressed between steps to stay under its 256 KB limit, which a test enforces for 2,000 guests. |
-| **Bedrock** | Turns plain words into a short list of proposed changes, through the Converse API with tool use. It never touches the plan itself. If Claude refuses, Amazon Nova answers. |
+| **Bedrock** (ready, optional) | Widens the assistant from everyday sentences to free speech, through the Converse API with tool use. It can only propose changes and never touches the plan itself. See [its status](#limitations-and-roadmap). |
 | **Lambda** | Runs each step on arm64 with Python 3.13. The refine function gets a full vCPU. |
 | **DynamoDB** | Stores every plan version. A conditional write rejects stale saves. |
 | **API Gateway** | Exposes a small, throttled REST API. A solve returns a job id at once and the client polls for the result. |
@@ -199,7 +199,7 @@ The solver is plain Python with no third-party dependencies. It treats some rule
 
 **Replies from guests** go through the same workflow. If nobody needs a new seat, the repair is not allowed to move anyone. If two families reply at the same moment, the conditional write lets one through and the other is sent again on top of it, so neither answer is lost.
 
-**The assistant** can only propose. Bedrock gets the hall as a short list and may answer, ask back, or call one tool with changes such as "seat these guests at that table". The server drops anything that doesn't name a real guest and table, and if part of a request can't be matched, nothing is done. The rest is an ordinary late change: the same workflow, the same checks and the same versioned save. What the app says afterwards is read off the solved plan, not written by the model. If Bedrock can't be reached, a built-in reader takes over for simple sentences, and the page says so. The code is in [`backend/src/assistant`](backend/src/assistant).
+**The assistant** can only propose. A reader written for this app turns a sentence into a short list of changes such as "seat these guests at that table". It matches names word by word, never guesses, and suggests the right name after a spelling slip. The rest is an ordinary late change: the same workflow, the same checks and the same versioned save. What the app says afterwards is read off the solved plan. With Amazon Bedrock connected, a model reads the sentence first, for wording the reader doesn't know. It gets the hall as a short list and can answer, ask back or call one tool, and the server drops anything that doesn't name a real guest and table. The code is in [`backend/src/assistant`](backend/src/assistant).
 
 **Repeatable results.** The same request gives the same plan, because the random seeds are fixed and the search stops on an iteration count. A time budget acts as a safety net; if a slow machine reaches it, the plan is still valid but may differ between runs.
 
@@ -209,7 +209,7 @@ The weights are in [`backend/src/seating/cost.py`](backend/src/seating/cost.py).
 
 Step Functions is the largest part, because it charges for each state entered and the Lambda functions are short. The estimate in [`backend/src/common/pricing.py`](backend/src/common/pricing.py) uses on-demand prices for `ap-south-1` published on 10 December 2026. It ignores the free tier and leaves out logs, tracing, storage and site hosting. Nothing runs between plans, so an idle event only pays for its stored data.
 
-Questions to the assistant are not part of the estimate. Bedrock charges for them by the token, and the guest list is sent along each time, so that route has a much lower rate limit than the others.
+Questions to the assistant are not part of the estimate. With Bedrock connected, it charges for them by the token, and the guest list is sent along each time, so that route has a much lower rate limit than the others.
 
 The figures are on the admin page at `#/admin`. It covers the runs started from that browser and holds no guest data. Nothing in the app links to it, but it has no login.
 
@@ -261,7 +261,7 @@ npm test
 | Frontend tests | Guest list files, hall layout, plan logic, the floor plan, creating an event, restoring a saved plan, adding guests, guest replies, the assistant, WhatsApp links and printing |
 | Smoke test | A running API, from first solve to conflict handling ([`scripts/smoke-test.ps1`](scripts/smoke-test.ps1)) |
 
-There are 237 backend tests and 138 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
+There are 263 backend tests and 139 frontend tests. [CI](.github/workflows/ci.yml) runs both suites, lints the Python code and the AWS template, type-checks and builds the frontend, and confirms the seed data matches its generator. The smoke test is run by hand after a deployment.
 
 ## Deploying to AWS
 
@@ -281,7 +281,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 aws configure
 ```
 
-**3. Choose the assistant's models.** The defaults work without any setup where the account allows them. The assistant asks Claude Opus 5.5 first and Amazon Nova 2 Lite if Claude refuses. Claude is sold through AWS Marketplace, which needs a payment method that Marketplace accepts; Amazon's own models don't. To change either, add `AssistantModelId` or `AssistantBackupModelId` to `parameter_overrides` in `infra/samconfig.toml`. Without any model, the assistant understands simple sentences only.
+**3. Choose the assistant's models.** The defaults work without any setup where the account allows them. The assistant asks Claude Opus 5.5 first and Amazon Nova 2 Lite if Claude refuses. Claude is sold through AWS Marketplace, which needs a payment method that Marketplace accepts; Amazon's own models don't. To change either, add `AssistantModelId` or `AssistantBackupModelId` to `parameter_overrides` in `infra/samconfig.toml`. Without any model, the built-in reader does the work.
 
 **4. Deploy the backend:**
 
@@ -317,7 +317,7 @@ To remove the backend, run `sam delete` from `infra`. This also deletes the save
 assets/               Screenshots used in this README
 backend/
   src/seating/        The solver, with no AWS code
-  src/assistant/      Plain words to seating changes, with Amazon Bedrock
+  src/assistant/      Plain words to seating changes: the reader, and the Bedrock connection
   src/handlers/       Lambda entry points for the API and the workflow
   src/common/         Plan storage and HTTP helpers
   scripts/            Local server, command-line solver, seed data generator
@@ -334,11 +334,12 @@ scripts/              AWS setup, smoke test and frontend packaging
 
 Current limitations:
 
+- The assistant on the live site uses its built-in reader. The Amazon Bedrock connection is built and tested against a stand-in, but has not run against a real model yet, because AWS has not enabled Bedrock for the hosting account. Once it does, no code change is needed.
 - Plans are valid and good, but not proven optimal. The search is a heuristic, not an exact solver.
 - In rare, very tight rooms the solver may fail to find a plan that does exist. It reports this as `COULD_NOT_PLACE`.
 - There are no user accounts. Anyone with an event's link can read or update its plan. Event ids are random, but use made-up names until authentication is added.
 - WhatsApp opens with the message written and the planner presses send. Sending automatically and reading typed replies would need a WhatsApp Business account.
-- The assistant sends guest names, families and needs to Amazon Bedrock. The default models may run in any AWS region. `in.anthropic.claude-sonnet-5` stays in India, with `AssistantBackupModelId` pointed at a model you allow. The browser turns speech into text, and some browsers use their maker's online service for that.
+- With Bedrock connected, the assistant sends guest names, families and needs to it. The default models may run in any AWS region. `in.anthropic.claude-sonnet-5` stays in India, with `AssistantBackupModelId` pointed at a model you allow. The browser turns speech into text, and some browsers use their maker's online service for that.
 - Talking needs Chrome, Edge or Safari, and English. In other browsers the assistant works by typing.
 - The list of events is kept in the browser that created them. A seated event opens on another device through its link.
 - Guest lists are limited to 2,000 guests and 250 KB per request.
@@ -353,7 +354,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and the rules that keep
 
 ## AI tools used
 
-Claude Code (Anthropic) was used for scaffolding, the solver, the frontend, tests, infrastructure templates and documentation. In the app itself, the assistant uses Claude on Amazon Bedrock.
+Claude Code (Anthropic) was used for scaffolding, the solver, the frontend, tests, infrastructure templates and documentation. In the app itself, the assistant works without a model, and can use Claude or Amazon Nova once Bedrock is connected.
 
 ## Credits
 

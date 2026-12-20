@@ -30,8 +30,13 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ol>
+      <h3>When you ask</h3>
+      <p>
+        Say or type it, such as &ldquo;Seat Ramesh Chacha's family at table 10&rdquo;. Names are matched to your guest list, and if two people fit,
+        you are asked which one. The change then goes through the same checks as above, and one click undoes it.
+      </p>
       <p className="mut">
-        It runs on AWS: API Gateway takes the request, Step Functions runs these steps on Lambda, DynamoDB keeps every version, Bedrock understands what you ask for in your own words, and Amplify serves this
+        It runs on AWS: API Gateway takes the request, Step Functions runs these steps on Lambda, DynamoDB keeps every version, and Amplify serves this
         site.
       </p>
     </Modal>

@@ -44,12 +44,19 @@ describe("what the assistant is told", () => {
   it("suggests sentences about this very guest list", () => {
     const seats = Object.fromEntries(demoWedding.guests.map((g, i) => [g.id, demoWedding.tables[i % 40].id]));
     const said = examples({ request: demoWedding, plan: planned(seats) });
-    expect(said).toHaveLength(3);
+    expect(said).toHaveLength(5);
     expect(said[0]).toMatch(/^Seat .* at table \d+$/);
   });
 });
 
 describe("writing actions into the guest list", () => {
+  it("adds new guests to the family that is already there", () => {
+    const home = hall.parties![0];
+    const { list, about } = applyActions(hall, [{ type: "add_guests", family: home.name!, names: ["Rohan", "Tara"] }]);
+    expect(list.parties).toHaveLength(hall.parties!.length);
+    expect([...about].map((id) => guest(list, id).partyId)).toEqual([home.id, home.id]);
+  });
+
   it("pins a seat, and lets go of an old pin in the same family", () => {
     const { list, about } = applyActions(hall, [{ type: "seat", guestIds: ["A"], tableId: "T3" }]);
     expect(guest(list, "A")).toMatchObject({ locked: true, tableId: "T3" });

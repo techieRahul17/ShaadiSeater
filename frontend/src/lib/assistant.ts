@@ -79,8 +79,9 @@ export function applyActions(list: SolveRequest, actions: AssistantAction[]): Ch
   for (const a of actions) {
     if (a.type === "add_guests") {
       const name = a.family || (a.names.length > 1 ? `${a.names[0].split(" ").at(-1)} family` : "");
-      const party = name ? freshId("P", parties, 3) : undefined;
-      if (party) parties.set(party, { id: party, name, keepTogether: true });
+      const known = [...parties.values()].filter((p) => p.name === name);
+      const party = known.length === 1 ? known[0].id : name ? freshId("P", parties, 3) : undefined;
+      if (party && known.length !== 1) parties.set(party, { id: party, name, keepTogether: true });
       for (const name of a.names) {
         const id = freshId("G", guests, 4);
         guests.set(id, { id, name, partyId: party, rsvp: "yes" });
@@ -154,7 +155,10 @@ export function whatHappened(actions: AssistantAction[], change: Change, before:
   const name = (tid: string) => tables.get(tid)?.name ?? tid;
   const tablesOf = (ids: string[]) => [...new Set(ids.map((id) => plan.assignments[id]).filter(Boolean))];
   const at = (ids: string[]) => join(tablesOf(ids).map(name));
-  const is = (ids: string[]) => (ids.length === 1 || whoAre(ids, request).endsWith("family") ? "is" : "are");
+  const is = (ids: string[]) => {
+    const who = whoAre(ids, request);
+    return ids.length === 1 || (who.endsWith("family") && !who.includes(" and ")) ? "is" : "are";
+  };
   const together = new Set((request.parties ?? []).filter((p) => p.keepTogether).map((p) => p.id));
   const partyOf = new Map(request.guests.map((g) => [g.id, g.partyId]));
   /** Did relatives who weren't named come along? */
@@ -253,5 +257,7 @@ export function examples({ request, plan }: LoadedPlan): string[] {
     family && table && `Seat ${/'s /.test(family.name!) ? "" : "the "}${family.name} at table ${shortName(table.name!)}`,
     pair.length > 1 && `Keep ${pair[0].name} and ${pair.find((g) => g.partyId !== pair[0].partyId)?.name ?? pair[1].name} apart`,
     elder && `Where is ${elder.name} sitting?`,
+    seated.some((g) => g.meal === "jain") && "How many Jain meals do we need?",
+    "Which tables have free seats?",
   ].filter((e): e is string => !!e);
 }

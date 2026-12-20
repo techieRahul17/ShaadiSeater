@@ -1,16 +1,20 @@
-"""A small reader for everyday commands, for when Bedrock can't be reached.
+"""Reads everyday commands and questions, with no model and no outside service.
 
-It knows a fixed set of sentences and matches names word by word. It never guesses: if a name fits
+It answers whenever Bedrock isn't connected. It knows the sentences planners use and matches names word by word. It never guesses: if a name fits
 several people it asks, and if it doesn't know the sentence it says what it does know.
 """
 
 from __future__ import annotations
 
 import re
+from difflib import get_close_matches
 
-from .hall import Hall, check, check_show
+from .hall import MAX_NEW_GUESTS, Hall, check, check_show
 
-HELP = "I can seat someone at a table, keep people apart, find a warm seat, note who isn't coming, or tell you where someone sits."
+HELP = (
+    "I can seat or swap people, keep them apart, find a warm seat, add guests, note who isn't coming, "
+    "count meals and tell you where someone sits. Try: seat someone at table 10."
+)
 
 _UNITS = [
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -24,6 +28,11 @@ _COME = r"(?:coming|come|make it|attending|attend)"
 _NOT = r"(?:is not|isn't|are not|aren't|can't|cannot|can not|won't|will not|not)"
 _MUST_NOT = r"(?:should not|shouldn't|must not|mustn't|can't|cannot)"
 _KIN = {"uncle", "aunt", "aunty", "auntie", "cousin", "friend", "brother", "sister"}
+_FIRE = r"(?:the |a )?(?:heater|heating|fire|fireplace)"
+_SPLIT_UP = (
+    r"(?:are fighting|fight|had a fight|have fought|hate each other|are not on good terms|(?:are not|aren't) talking|"
+    r"(?:don't|do not|can't|cannot) (?:get along|stand each other|like each other))"
+)
 _NUMBERED = r"(?:table|number) (?:number )?[\w-]+"
 _TABLE = rf"(?:the )?(?P<table>{_NUMBERED}|[\w' -]+ table)"
 
@@ -55,7 +64,9 @@ def _digits(text: str) -> str:
 def _tidy(text: str) -> str:
     text = text.lower().replace("\u2019", "'").replace("twenty-", "twenty ").replace("thirty-", "thirty ")
     text = re.sub(r"[^\w' -]+", " ", text)
-    text = re.sub(r"\b(can|could|would|will) you\b|\bplease\b|\bi want( you)? to\b|^(hey|ok|okay|so|and|now)\b", " ", text)
+    text = re.sub(r"\b(can|could|would|will) you\b|\bplease\b|\bi (want|need)( you)? to\b|\b(let's|just|i think|thanks|thank you)\b", " ", text)
+    text = re.sub(r"\bover (?=to\b)", "", text.strip())
+    text = re.sub(r"^((hey|hi|hello|ok|okay|so|and|now)\b\s*)+", "", text.strip())
     return " ".join(text.split())
 
 
@@ -130,6 +141,13 @@ def _one(hall: Hall, phrase: str) -> tuple[list[str], list[str]]:
     return [], []
 
 
+def _missing(hall: Hall, phrase: str) -> Unclear:
+    """Nobody has this name. A slip of one letter gets a suggestion, never a guess."""
+    names = {" ".join(_words(i["name"])): i["name"] for i in (*hall.parties.values(), *hall.guests.values())}
+    near = get_close_matches(" ".join(_words(phrase)), names, n=1, cutoff=0.8)
+    return Unclear(f"I can't find {phrase.strip()} on the guest list." + (f" Did you mean {names[near[0]]}?" if near else ""))
+
+
 def _who(hall: Hall, phrase: str) -> tuple[list[str], list[str]]:
     guests, parties = _one(hall, phrase)
     if guests or parties:
@@ -139,10 +157,50 @@ def _who(hall: Hall, phrase: str) -> tuple[list[str], list[str]]:
         for part in parts:
             g, p = _one(hall, part)
             if not g and not p:
-                raise Unclear(f"I can't find {part.strip()} on the guest list.")
+                raise _missing(hall, part)
             guests, parties = guests + g, parties + p
         return guests, parties
-    raise Unclear(f"I can't find {phrase.strip()} on the guest list.")
+    raise _missing(hall, phrase)
+
+
+def _people(hall: Hall, phrase: str) -> list[dict]:
+    """The guests a phrase means, with families as their members."""
+    return [hall.guests[g] for a in check(hall, [{"type": "unpin", **_pair(*_who(hall, phrase))}]) for g in a["guestIds"]]
+
+
+def _seat_of(hall: Hall, phrase: str) -> str:
+    """The one table these people share."""
+    seats = {g.get("tableId") for g in _people(hall, phrase)} - {None}
+    if len(seats) != 1:
+        raise Unclear(f"{phrase.strip().capitalize()} sits at more than one table, or none yet. Say the table number instead.")
+    return seats.pop()
+
+
+def _home(hall: Hall, phrase: str) -> str:
+    """The name of the family that new guests join: one on the list, or a new one."""
+    guests, parties = _one(hall, phrase)
+    home = parties[0] if parties else hall.guests[guests[0]].get("partyId") if guests else None
+    if home in hall.parties:
+        return hall.parties[home]["name"]
+    near = _missing(hall, phrase)
+    if "Did you mean" in str(near):
+        raise near
+    name = re.sub(r"^(the|a|my|our) ", "", phrase.strip()).title().replace("'S", "'s").replace("Family", "family")
+    return name if "family" in name else f"{name} family"
+
+
+def _add(hall: Hall, text: str) -> list[dict] | None:
+    if m := re.fullmatch(rf"add (.+) (?:to|at|on) {_TABLE}", text):
+        return [{"type": "seat", "tableId": _table(hall, m["table"]), **_pair(*_who(hall, m[1]))}]
+    if m := re.fullmatch(r"add (\d+) (?:more |new |extra )?(?:guests?|people|persons?|members?|seats?) (?:to|for|from|in|with) (.+)", text):
+        count, home = int(m[1]), _home(hall, m[2])
+        if not 0 < count <= MAX_NEW_GUESTS:
+            raise Unclear(f"I can add up to {MAX_NEW_GUESTS} guests at a time.")
+        return [{"type": "add_guests", "family": home, "names": [f"Guest {n} of {home}" for n in range(1, count + 1)]}]
+    if m := re.fullmatch(r"add (\D+) (?:to|from|in) (.*family)", text):
+        names = [n.strip().title() for n in re.split(r"\band\b", m[1]) if n.strip()]
+        return [{"type": "add_guests", "family": _home(hall, m[2]), "names": names}]
+    return None
 
 
 def _table(hall: Hall, phrase: str) -> str:
@@ -159,8 +217,10 @@ def _pair(guests: list[str], parties: list[str], prefix: str = "") -> dict:
 
 
 def _change(hall: Hall, text: str) -> list[dict] | None:
-    if text.startswith(("who ", "how ", "which ")):
+    if text.startswith(("who ", "how ", "which ", "what ", "where ", "is ", "are ", "has ", "have ", "did ", "does ")):
         return None
+    if text.startswith("add "):
+        return _add(hall, text)
 
     def who(phrase: str, other: str = "") -> dict:
         return _pair(*_who(hall, phrase), other)
@@ -174,13 +234,24 @@ def _change(hall: Hall, text: str) -> list[dict] | None:
     m = m or re.fullmatch(rf"(.+) and (.+?) {_MUST_NOT} (?:sit|be) (?:together|at the same table|near each other)", text)
     if m:
         return [{"type": "keep_apart", **who(m[1]), **who(m[2], "other")}]
+    if m := re.fullmatch(rf"(.+) and (.+?) {_SPLIT_UP}", text):
+        return [{"type": "keep_apart", **who(m[1]), **who(m[2], "other")}]
+    if m := re.fullmatch(r"(?:swap|exchange|switch) (.+) (?:and|with) (.+)", text):
+        one, two = _seat_of(hall, m[1]), _seat_of(hall, m[2])
+        if one == two:
+            raise Unclear(f"They already share {hall.tables[one]['name']}.")
+        return [{"type": "seat", "tableId": two, **who(m[1])}, {"type": "seat", "tableId": one, **who(m[2])}]
     if m := re.fullmatch(r"(.+ and .+?) can sit together(?: again)?", text):
         first, second = m[1].rsplit(" and ", 1)
         return [{"type": "keep_apart", "on": False, **who(first), **who(second, "other")}]
     if m := re.fullmatch(r"(keep|split|separate) (.*family(?: (?:at|on) table [\w-]+)?)(?: together| up)?", text):
         _, parties = _who(hall, m[2])
         return [{"type": "keep_family_together", "partyIds": parties, "on": m[1] == "keep"}]
-    if m := re.fullmatch(rf"{place} (.+?) (?:somewhere warm|near (?:the |a )?(?:heater|fire|fireplace)|(?:at|in|on) a {_WARM})", text):
+    by_fire = rf"(?:near|nearer|close|closer|next|by)(?: to)? {_FIRE}"
+    warm = rf"(?:somewhere warm(?:er)?|{by_fire}|(?:at|in|on|to) a {_WARM}|away from the (?:door|entrance|cold))"
+    if m := re.fullmatch(rf"(?:{place}|keep) (.+?) (?:{warm}|warm)", text):
+        return [{"type": "need", "need": "warm", **who(m[1])}]
+    if m := re.fullmatch(r"(.+?) (?:is|are|feels?|gets?|is feeling|are feeling|is getting)(?: too| very| always| so)? cold(?: easily)?", text):
         return [{"type": "need", "need": "warm", **who(m[1])}]
     if m := re.fullmatch(rf"(?:give |find |get )?(.+?) (?:needs?|wants?|gets?|must have|should have)?\s*(?:a |to sit in a )?{_WARM}", text):
         return [{"type": "need", "need": "warm", **who(m[1])}]
@@ -188,7 +259,11 @@ def _change(hall: Hall, text: str) -> list[dict] | None:
         return [{"type": "need", "need": "warm", **who(m[1])}]
     if m := re.fullmatch(r"(.+?) (?:needs?|uses?|is in|is using|will be in) (?:a )?(?:wheelchair|step-free table|step free table)", text):
         return [{"type": "need", "need": "wheelchair", **who(m[1])}]
-    if m := re.fullmatch(rf"(.+?) {_NOT} {_COME}(?: anymore| any more)?", text):
+    if m := re.fullmatch(r"(.+?) (?:can't|cannot) (?:walk|climb)(?: .+)?", text):
+        return [{"type": "need", "need": "wheelchair", **who(m[1])}]
+    if m := re.fullmatch(r"(.+?) (?:has |have )?(?:cancell?ed|dropped out|backed out)|remove (.+) from the (?:guest )?list", text):
+        return [{"type": "attendance", "coming": False, **who(m[1] or m[2])}]
+    if m := re.fullmatch(rf"(.+?) {_NOT} (?:be )?(?:able to )?{_COME}(?: anymore| any more)?", text):
         return [{"type": "attendance", "coming": False, **who(m[1])}]
     if m := re.fullmatch(rf"(.+?) (?:is|are|can|will|will be) {_COME}(?: after all| now)?", text):
         return [{"type": "attendance", "coming": True, **who(m[1])}]
@@ -198,16 +273,72 @@ def _change(hall: Hall, text: str) -> list[dict] | None:
     m = m or re.fullmatch(rf"{place} (.+?) (?P<table>{_NUMBERED})", text)
     if m:
         return [{"type": "seat", "tableId": _table(hall, m["table"]), **who(m[1])}]
-    if m := re.fullmatch(rf"{place} (.+?) (?:with|next to|near|beside|at the same table as) (.+)", text):
-        people, host = who(m[1]), check(hall, [{"type": "unpin", **who(m[2])}])
-        seats = {hall.guests[g].get("tableId") for a in host for g in a["guestIds"]} - {None}
-        if len(seats) != 1:
-            raise Unclear(f"{m[2].strip().capitalize()} sits at more than one table, or none yet. Say the table number instead.")
-        return [{"type": "seat", "tableId": seats.pop(), **people}]
+    if m := re.fullmatch(rf"{place} (.+?) to (\d+)", text):
+        return [{"type": "seat", "tableId": _table(hall, m[2]), **who(m[1])}]
+    beside = r"(?:with|next to|near|beside|at the same table as)"
+    if m := re.fullmatch(rf"{place} (.+?) {beside} (.+)", text):
+        return [{"type": "seat", "tableId": _seat_of(hall, m[2]), **who(m[1])}]
+    # "Ramesh should sit at table 10", "can Ramesh sit with Suresh", "Ramesh to table 10"
+    modal = r"(?:can|should|must|will|has to|have to|wants? to|needs? to|would like to)"
+    wish = rf"(?:can |could )?(.+?)(?: {modal})? (?:be|go|sit|move|be seated|sits|goes)"
+    if m := re.fullmatch(rf"{wish} {beside} (.+)", text):
+        return [{"type": "seat", "tableId": _seat_of(hall, m[2]), **who(m[1])}]
+    if m := re.fullmatch(rf"{wish} (?:at|on|to|near|by) {_TABLE}", text) or re.fullmatch(rf"(.+?) (?:to|at) (?P<table>{_NUMBERED})", text):
+        return [{"type": "seat", "tableId": _table(hall, m["table"]), **who(m[1])}]
+    return None
+
+
+_DIETS = {"v": ("eats Veg", "veg"), "j": ("eats Jain", "Jain"), "n": ("eats Non-veg", "non-veg")}
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _some(names: list[str]) -> str:
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def _facts(hall: Hall, text: str) -> dict | None:
+    """Counts over the whole list: meals, replies and tables with room."""
+    here = re.search(rf" (?:at|on|for) {_TABLE}$", text)
+    table = _table(hall, here["table"]) if here and re.search(r"\d|head", here["table"]) else None
+    people = hall.at(table) if table else [g for g in hall.guests.values() if g.get("rsvp") != "no"]
+    place = f" at {hall.tables[table]['name']}" if table else ""
+    show = {"tableId": table} if table else None
+    if m := re.search(r"\bhow many (?:guests |people |of them )?(?:eat |want |are |need )?(non[- ]?veg\w*|veg\w*|jain)", text):
+        need, label = _DIETS[m[1][0]]
+        n = sum(1 for g in people if need in (g.get("needs") or []))
+        return {"reply": f"{_count(n, 'guest', 'guests')}{place} {'wants' if n == 1 else 'want'} the {label} meal.", "show": show}
+    silent = r"(?:hasn't|haven't|has not|have not|did not|didn't) (?:repl(?:y|ied)|answer(?:ed)?|respond(?:ed)?)"
+    if re.fullmatch(rf"(?:who|how many(?: people| guests)?) {silent}(?: yet)?", text):
+        waiting = [g["name"] for g in hall.guests.values() if g.get("rsvp") not in ("yes", "no")]
+        if not waiting:
+            return {"reply": "Everyone has replied.", "show": None}
+        return {"reply": f"{_count(len(waiting), 'guest has', 'guests have')} not replied yet: {_some(waiting)}.", "show": None}
+    if re.match(r"(?:which|what|any) tables? ", text) and re.search(r"\b(free|empty|space|room|seats?)\b", text):
+        wanted = max(1, int(m[0])) if (m := re.search(r"\d+", text)) else 1
+        roomy = sorted((t for t in hall.tables if hall.seats_free(t) >= wanted), key=lambda t: -hall.seats_free(t))
+        if not roomy:
+            return {"reply": f"No table has {_count(wanted, 'free seat', 'free seats')}.", "show": None}
+        listed = [f"{hall.tables[t]['name']} has {hall.seats_free(t)}" for t in roomy]
+        return {"reply": f"{_count(len(roomy), 'table has', 'tables have')} room. Free seats: {_some(listed)}.", "show": {"tableId": roomy[0]}}
     return None
 
 
 def _answer(hall: Hall, text: str) -> dict | None:
+    if facts := _facts(hall, text):
+        return facts
+    if m := re.fullmatch(r"who(?: else)? (?:is|are|sits)(?: sitting| seated)? (?:with|next to|beside|near) (.+)", text):
+        people = _people(hall, m[1])
+        table = _seat_of(hall, m[1])
+        others = [g["name"] for g in hall.at(table) if g not in people]
+        return {"reply": f"At {hall.tables[table]['name']}: {', '.join(others) or 'nobody else yet'}.", "show": {"tableId": table}}
+    if m := re.fullmatch(r"(?:is|are) (.+?) (?:coming|attending)|(?:has|have|did) (.+?) (?:repl(?:y|ied)|answer(?:ed)?)(?: yet)?", text):
+        people = _people(hall, m[1] or m[2])
+        words = {"yes": "coming", "no": "not coming"}
+        parts = [f"{g['name']} {'is ' + words[g['rsvp']] if g.get('rsvp') in words else 'has not replied yet'}" for g in people[:6]]
+        return {"reply": f"{', '.join(parts)}.", "show": check_show(hall, {"guestId": people[0]["id"]}) if len(people) == 1 else None}
     asked = r"(?:where (?:is|are|does|do|will)|find|show(?: me)?|which table (?:is|are))"
     m = re.fullmatch(rf"{asked} (?!table\b)(.+?)(?: (?:sitting|sit|sits|seated|at|on))?", text)
     if m:

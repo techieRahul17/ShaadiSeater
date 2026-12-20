@@ -374,231 +374,234 @@ export function PlanPage({ id }: { id: string }) {
         as good as possible.
       </PageHeader>
 
-      <Panel title="Plan summary">
-        <Facts
-          items={[
-            ["Guests seated", `${seated} of ${attending.length} attending`],
-            ["Seats free", `${seats - seated} of ${seats}`],
-            [
-              "Solve time",
-              plan ? (
-                plan.stats.iterations !== 0 ? (
-                  `${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} ${plan.stats.tries === 1 ? "search" : "searches in parallel"}`
-                ) : (
-                  "No search needed"
-                )
-              ) : (
-                <span className="mut">Not seated yet</span>
-              ),
-            ],
-            [
-              "Saved version",
-              plan ? `${plan.version}, ${plan.mode === "incremental" ? "with late changes" : "full plan"}` : <span className="mut">None yet</span>,
-            ],
-            ...checks.map((c): [string, ReactNode] => [c.label, check(c)]),
-            [
-              "No reply yet",
-              pending ? (
-                <>
-                  <Status tone="quiet" icon="clock">
-                    {pending} {pending === 1 ? "seat" : "seats"} held
-                  </Status>
-                  {focusButton("pending")}
-                  {plan && (
-                    <button type="button" className="link" onClick={() => setSharing("ask")}>
-                      Ask on WhatsApp
-                    </button>
-                  )}
-                </>
-              ) : (
-                <span className="mut">Nobody</span>
-              ),
-            ],
-          ]}
-        />
-        <MealSummary counts={mealsOf(request)} onOpen={plan ? () => setDialog("meals") : undefined} />
-      </Panel>
-
-      {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && (
-        <RepairComparison key={plan.version} current={current} />
-      )}
-
       <div className="split">
-        <Panel
-          title="Floor plan"
-          count={request.tables.length}
-          description={
-            plan ? (
-              "Select a table, or drag a guest to another one."
-            ) : (
-              <>
-                Every chair is empty. Choose <b>Seat everyone</b> to fill the hall.
-              </>
-            )
-          }
-          actions={
-            <>
-              {event.sample && (
-                <>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={working || !plan || lateAdded}
-                    onClick={() => addGuests(event, lateFamily, "Making room for a late family of six.")}
-                  >
-                    Add a late family
-                  </button>
-                  <button type="button" className="btn" disabled={working} onClick={tryImpossible}>
-                    Try an impossible list
-                  </button>
-                  {(plan || event.request) && (
-                    <button type="button" className="btn btn--quiet" disabled={working} onClick={startOver}>
-                      Start over
-                    </button>
-                  )}
-                </>
-              )}
-              <button
-                type="button"
-                className="iconbtn iconbtn--ring"
-                aria-label={`Table style: ${FLOOR_LOOKS[look].label}`}
-                title="Table style"
-                onClick={() => setDialog("style")}
-              >
-                <Icon name="style" />
-              </button>
-            </>
-          }
-        >
-          {choosing && (
-            <div className="choosing" role="status">
-              <p>
-                <b>Choose a table for {mover}.</b> Faded tables aren't possible.
-              </p>
-              <button type="button" className="btn" onClick={() => setMoving(null)}>
-                Cancel
-              </button>
-            </div>
+        <div className="stack">
+          <Panel title="Plan summary">
+            <Facts
+              items={[
+                ["Guests seated", `${seated} of ${attending.length} attending`],
+                ["Seats free", `${seats - seated} of ${seats}`],
+                [
+                  "Solve time",
+                  plan ? (
+                    plan.stats.iterations !== 0 ? (
+                      `${current?.seconds ? `${current.seconds.toFixed(1)} s, ` : ""}${plan.stats.tries ?? 1} ${plan.stats.tries === 1 ? "search" : "searches in parallel"}`
+                    ) : (
+                      "No search needed"
+                    )
+                  ) : (
+                    <span className="mut">Not seated yet</span>
+                  ),
+                ],
+                [
+                  "Saved version",
+                  plan ? `${plan.version}, ${plan.mode === "incremental" ? "with late changes" : "full plan"}` : <span className="mut">None yet</span>,
+                ],
+                ...checks.map((c): [string, ReactNode] => [c.label, check(c)]),
+                [
+                  "No reply yet",
+                  pending ? (
+                    <>
+                      <Status tone="quiet" icon="clock">
+                        {pending} {pending === 1 ? "seat" : "seats"} held
+                      </Status>
+                      {focusButton("pending")}
+                      {plan && (
+                        <button type="button" className="link" onClick={() => setSharing("ask")}>
+                          Ask on WhatsApp
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="mut">Nobody</span>
+                  ),
+                ],
+              ]}
+            />
+            <MealSummary counts={mealsOf(request)} onOpen={plan ? () => setDialog("meals") : undefined} />
+          </Panel>
+
+          {current && plan?.mode === "incremental" && plan.newlySeated.length + plan.moved.length > 0 && !busy && (
+            <RepairComparison key={plan.version} current={current} />
           )}
-          {look === "list" ? (
-            <TableList tables={views} selected={selected} onSelect={select} closed={moving?.offLimits} />
-          ) : (
-            <>
-              <FloorView
-                tables={views}
-                moves={moves}
-                selected={selected}
-                highlightedGuest={found}
-                focus={focus}
-                look={look}
-                busy={working}
-                planKey={plan?.version}
-                changesOnly={plan?.mode === "incremental"}
-                onSelect={select}
-                onGrab={plan && !working ? grab : undefined}
-                moving={moving}
-              />
-              <ul className="legend" aria-label="Key">
-                {focus ? (
-                  <li>
-                    <i className="dot dot--match" /> {FOCUS_LABELS[focus]}
-                  </li>
-                ) : (
-                  <li>
-                    <i className="dot" /> Seat taken
-                  </li>
-                )}
-                {!focus && plan?.mode === "incremental" && (
+
+          <Panel
+            title="Floor plan"
+            count={request.tables.length}
+            description={
+              plan ? (
+                "Select a table, or drag a guest to another one."
+              ) : (
+                <>
+                  Every chair is empty. Choose <b>Seat everyone</b> to fill the hall.
+                </>
+              )
+            }
+            actions={
+              <>
+                {event.sample && (
                   <>
-                    <li>
-                      <i className="dot dot--new" /> Just added
-                    </li>
-                    <li>
-                      <i className="dot dot--moved" /> Moved
-                    </li>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={working || !plan || lateAdded}
+                      onClick={() => addGuests(event, lateFamily, "Making room for a late family of six.")}
+                    >
+                      Add a late family
+                    </button>
+                    <button type="button" className="btn" disabled={working} onClick={tryImpossible}>
+                      Try an impossible list
+                    </button>
+                    {(plan || event.request) && (
+                      <button type="button" className="btn btn--quiet" disabled={working} onClick={startOver}>
+                        Start over
+                      </button>
+                    )}
                   </>
                 )}
-                <li>
-                  <i className="dot dot--free" /> Seat free
-                </li>
-                <li>
-                  <i className="dot dot--step-free" /> Step-free table
-                </li>
-                <li className="legend__heat">
-                  Cold <i style={{ background: scale }} /> Warm
-                </li>
-              </ul>
-            </>
-          )}
-        </Panel>
-
-        <aside className="panel side" aria-label="Guests and tables">
-          <div className="panel__body">
-            {plan && (
-              <GuestFinder
-                tables={views}
-                onFind={(tid, gid) => {
-                  setSelected(tid);
-                  setFound(gid);
-                }}
-              />
-            )}
-            {selectedView ? (
-              <TableDetail
-                table={selectedView}
-                highlightedGuest={found}
-                tableName={(tid) => shortName(tableName(tid))}
-                printHref={links.print(id, { sheets: "cards", table: selectedView.id })}
-                onClose={() => setSelected(null)}
-                onGrab={plan && !working ? grab : undefined}
-                onMove={plan && !working ? (g) => startMove(g, false) : undefined}
-                onUnpin={plan && !working ? unpin : undefined}
-              />
-            ) : moves.length > 0 ? (
-              <section className="moves">
-                <h2>
-                  Who moved <span className="count">({plan?.moved.length})</span>
-                </h2>
-                <p className="mut">Everyone else kept their table.</p>
-                <ul>
-                  {moves.map((m) => (
-                    <li key={`${m.from}-${m.to}`}>
-                      <button type="button" onClick={() => select(m.to)}>
-                        <strong>
-                          {tableName(m.from)} to {tableName(m.to)}
-                        </strong>
-                        <span>{m.names.join(", ")}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : (
-              <div className="empty">
-                <h2>{plan ? "No table selected" : "No plan yet"}</h2>
-                <p className="mut">
-                  {plan
-                    ? "Select a table to see who sits there and why, or search for a guest."
-                    : "Once everyone has a seat, you can open any table, search for a guest and print the cards."}
+                <button
+                  type="button"
+                  className="iconbtn iconbtn--ring"
+                  aria-label={`Table style: ${FLOOR_LOOKS[look].label}`}
+                  title="Table style"
+                  onClick={() => setDialog("style")}
+                >
+                  <Icon name="style" />
+                </button>
+              </>
+            }
+          >
+            {choosing && (
+              <div className="choosing" role="status">
+                <p>
+                  <b>Choose a table for {mover}.</b> Faded tables aren't possible.
                 </p>
+                <button type="button" className="btn" onClick={() => setMoving(null)}>
+                  Cancel
+                </button>
               </div>
             )}
-          </div>
-        </aside>
-      </div>
+            {look === "list" ? (
+              <TableList tables={views} selected={selected} onSelect={select} closed={moving?.offLimits} />
+            ) : (
+              <>
+                <FloorView
+                  tables={views}
+                  moves={moves}
+                  selected={selected}
+                  highlightedGuest={found}
+                  focus={focus}
+                  look={look}
+                  busy={working}
+                  planKey={plan?.version}
+                  changesOnly={plan?.mode === "incremental"}
+                  onSelect={select}
+                  onGrab={plan && !working ? grab : undefined}
+                  moving={moving}
+                />
+                <ul className="legend" aria-label="Key">
+                  {focus ? (
+                    <li>
+                      <i className="dot dot--match" /> {FOCUS_LABELS[focus]}
+                    </li>
+                  ) : (
+                    <li>
+                      <i className="dot" /> Seat taken
+                    </li>
+                  )}
+                  {!focus && plan?.mode === "incremental" && (
+                    <>
+                      <li>
+                        <i className="dot dot--new" /> Just added
+                      </li>
+                      <li>
+                        <i className="dot dot--moved" /> Moved
+                      </li>
+                    </>
+                  )}
+                  <li>
+                    <i className="dot dot--free" /> Seat free
+                  </li>
+                  <li>
+                    <i className="dot dot--step-free" /> Step-free table
+                  </li>
+                  <li className="legend__heat">
+                    Cold <i style={{ background: scale }} /> Warm
+                  </li>
+                </ul>
+              </>
+            )}
+          </Panel>
 
-      {plan && (
-        <Assistant
-          ref={assistant}
-          eventId={id}
-          working={working}
-          onChange={runQuietly}
-          onShow={(tid, gid) => {
-            setSelected(tid);
-            setFound(gid ?? null);
-          }}
-        />
-      )}
+        </div>
+        <div className="rail">
+          {plan && (
+            <Assistant
+              ref={assistant}
+              eventId={id}
+              working={working}
+              onChange={runQuietly}
+              onShow={(tid, gid) => {
+                setSelected(tid);
+                setFound(gid ?? null);
+              }}
+            />
+          )}
+          <aside className="panel side" aria-label="Guests and tables">
+            <div className="panel__body">
+              {plan && (
+                <GuestFinder
+                  tables={views}
+                  onFind={(tid, gid) => {
+                    setSelected(tid);
+                    setFound(gid);
+                  }}
+                />
+              )}
+              {selectedView ? (
+                <TableDetail
+                  table={selectedView}
+                  highlightedGuest={found}
+                  tableName={(tid) => shortName(tableName(tid))}
+                  printHref={links.print(id, { sheets: "cards", table: selectedView.id })}
+                  onClose={() => setSelected(null)}
+                  onGrab={plan && !working ? grab : undefined}
+                  onMove={plan && !working ? (g) => startMove(g, false) : undefined}
+                  onUnpin={plan && !working ? unpin : undefined}
+                />
+              ) : moves.length > 0 ? (
+                <section className="moves">
+                  <h2>
+                    Who moved <span className="count">({plan?.moved.length})</span>
+                  </h2>
+                  <p className="mut">Everyone else kept their table.</p>
+                  <ul>
+                    {moves.map((m) => (
+                      <li key={`${m.from}-${m.to}`}>
+                        <button type="button" onClick={() => select(m.to)}>
+                          <strong>
+                            {tableName(m.from)} to {tableName(m.to)}
+                          </strong>
+                          <span>{m.names.join(", ")}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : (
+                <div className="empty">
+                  <h2>{plan ? "No table selected" : "No plan yet"}</h2>
+                  <p className="mut">
+                    {plan
+                      ? "Select a table to see who sits there and why, or search for a guest."
+                      : "Seat everyone first. Then you can ask for changes out loud, open any table and print the cards."}
+                  </p>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      </div>
 
       {moving?.dragged && (
         <div ref={dragLabel} className={`draglabel${overTable && moving.offLimits.has(overTable.id) ? " draglabel--no" : ""}`} aria-hidden="true">

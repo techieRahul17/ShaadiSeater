@@ -54,7 +54,8 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [thinking, setThinking] = useState(false);
-  const [simple, setSimple] = useState(false);
+  /** The examples are open again after a conversation has started. */
+  const [ideas, setIdeas] = useState(false);
   const [aloud, setAloud] = useState(savedAloud);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [listening, setListening] = useState<ReturnType<typeof listen> | null>(null);
@@ -96,6 +97,7 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
     if (busy) return;
     hush();
     setText("");
+    setIdeas(false);
     setOpen(true);
     setTurns((t) => [...t, { role: "user", text: message }]);
     setThinking(true);
@@ -110,7 +112,6 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
 
   async function carryOut(message: string, history: Turn[]): Promise<string> {
     const asked = await askAssistant(questionFor(message, history, loadedPlan(eventId)!), options());
-    setSimple(asked.engine === "basic");
     if (!asked.actions.length) {
       if (asked.show) onShow(asked.show.tableId, asked.show.guestId);
       return asked.reply;
@@ -183,55 +184,55 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
   // The card stays small: only the latest question and what came of it.
   const shown = turns.slice(Math.max(0, turns.map((t) => t.role).lastIndexOf("user")));
   return (
-    <section className="talk" aria-label="Seating assistant">
-      {open && (
-        <div className="talk__card">
-          <div className="talk__words" role="log">
-            {turns.length === 0 ? (
-              <>
-                <p className="talk__hello">Say what you need, in your own words.</p>
-                <ul className="talk__try">
-                  {examples(current).map((e) => (
-                    <li key={e}>
-                      <button type="button" className="link" disabled={busy} onClick={() => send(e)}>
-                        {e}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              shown.map((t, i) => (
-                <p key={turns.length - shown.length + i} className={`talk__${t.role}`}>
-                  <span className="sr-only">{t.role === "user" ? "You: " : "Assistant: "}</span>
-                  {t.text}
-                </p>
-              ))
-            )}
-            {thinking && (
-              <p className="talk__wait mut">
-                <span className="spin" aria-hidden="true" /> {working ? "Changing the plan" : "Thinking"}
-              </p>
-            )}
-            {canUndo && !busy && (
-              <button type="button" className="btn talk__undo" onClick={() => send("Undo")}>
-                <Icon name="undo" /> Undo
-              </button>
-            )}
-            {simple && !thinking && <p className="mut">Only simple sentences work right now, because Amazon Bedrock isn't connected.</p>}
-          </div>
-          <div className="talk__tools">
-            <button type="button" className="iconbtn" aria-label="Close the assistant" onClick={() => (setOpen(false), hush())}>
-              <Icon name="close" />
+    <section className={`talk${open ? " is-open" : ""}`} aria-label="Seating assistant">
+      <div className="talk__card">
+        <header className="talk__head">
+          <h2>Ask me</h2>
+          {canListen() && (
+            <button type="button" className="iconbtn" aria-pressed={aloud} aria-label="Read answers aloud" title="Read answers aloud" onClick={toggleAloud}>
+              <Icon name={aloud ? "sound" : "muted"} />
             </button>
-            {canListen() && (
-              <button type="button" className="iconbtn" aria-pressed={aloud} aria-label="Read answers aloud" title="Read answers aloud" onClick={toggleAloud}>
-                <Icon name={aloud ? "sound" : "muted"} />
-              </button>
-            )}
-          </div>
+          )}
+          <button type="button" className="iconbtn talk__close" aria-label="Close the assistant" onClick={() => (setOpen(false), hush())}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="talk__words" role="log">
+          {shown.map((t, i) => (
+            <p key={turns.length - shown.length + i} className={`talk__${t.role}`}>
+              <span className="sr-only">{t.role === "user" ? "You: " : "Assistant: "}</span>
+              {t.text}
+            </p>
+          ))}
+          {thinking && (
+            <p className="talk__wait mut">
+              <span className="spin" aria-hidden="true" /> {working ? "Changing the plan" : "Thinking"}
+            </p>
+          )}
+          {canUndo && !busy && (
+            <button type="button" className="btn talk__undo" onClick={() => send("Undo")}>
+              <Icon name="undo" /> Undo
+            </button>
+          )}
+          {turns.length === 0 && <p>Tell me what to change, or ask about anyone. Every rule is checked before a guest moves.</p>}
+          {(turns.length === 0 || ideas) && (
+            <ul className="talk__try" aria-label="Examples">
+              {examples(current).map((e) => (
+                <li key={e}>
+                  <button type="button" className="link" disabled={busy} onClick={() => send(e)}>
+                    {e}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {turns.length > 0 && !ideas && !busy && (
+            <button type="button" className="link talk__more" onClick={() => setIdeas(true)}>
+              What can I ask?
+            </button>
+          )}
         </div>
-      )}
+      </div>
       <form className="talk__bar" onSubmit={submit}>
         {canListen() && (
           <button
@@ -254,7 +255,7 @@ export function Assistant({ eventId, working, onChange, onShow, ref }: Props) {
           maxLength={500}
           autoComplete="off"
           readOnly={!!listening}
-          placeholder={listening ? "Listening" : canListen() ? "Say or type a change" : "Type a change"}
+          placeholder={listening ? "Listening" : canListen() ? "Ask, or say a change" : "Ask, or type a change"}
           onFocus={() => setOpen(true)}
           onChange={(e) => setText(e.target.value)}
         />
