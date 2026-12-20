@@ -451,7 +451,7 @@ export function PlanPage({ id }: { id: string }) {
                   <button type="button" className="btn" disabled={working} onClick={tryImpossible}>
                     Try an impossible list
                   </button>
-                  {plan && (
+                  {(plan || event.request) && (
                     <button type="button" className="btn btn--quiet" disabled={working} onClick={startOver}>
                       Start over
                     </button>

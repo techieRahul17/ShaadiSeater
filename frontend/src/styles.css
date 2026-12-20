@@ -469,6 +469,11 @@ input[type="range"] { accent-color: var(--blue); }
 .list--meals th { white-space: nowrap; }
 .list--meals td:last-child { font-weight: 700; }
 .list--meals tfoot > tr > * { border: 0; border-top: 2px solid var(--text); font-weight: 700; }
+@media (max-width: 600px) {
+  .list--meals { font-size: 13px; }
+  .list--meals th, .list--meals td { padding-left: 2px; padding-right: 4px; }
+  .list--meals thead .meal { display: none; }
+}
 .rsvp__meals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .rsvp__meal { position: relative; min-height: 44px; padding: 0 8px; gap: 5px; border-width: 1px; font-weight: 400; white-space: nowrap; }
 .rsvp__meal input { position: absolute; opacity: 0; }

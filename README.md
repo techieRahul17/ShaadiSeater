@@ -83,6 +83,12 @@ Select **Create event** and follow five steps: event details, hall and tables, g
 
 Start from the [template](data/templates/guest-list-template.csv). Use **Add guests** later to fit more people into the saved plan.
 
+### Ask the guests
+
+<img src="assets/guest-reply.png" width="320" alt="A family's own page on a phone: who is coming, and veg, Jain or non-veg for each person">
+
+Each family answers on its own page, and the seating and the meal counts follow.
+
 ### Print it
 
 ![The printed A3 seating chart, with every name at its table](assets/printed-chart.png)

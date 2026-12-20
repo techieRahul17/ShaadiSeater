@@ -31,7 +31,7 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
         ))}
       </ol>
       <p className="mut">
-        It runs on AWS: API Gateway takes the request, Step Functions runs these steps on Lambda, DynamoDB keeps every version, and Amplify serves this
+        It runs on AWS: API Gateway takes the request, Step Functions runs these steps on Lambda, DynamoDB keeps every version, Bedrock understands what you ask for in your own words, and Amplify serves this
         site.
       </p>
     </Modal>
