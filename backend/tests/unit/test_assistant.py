@@ -280,3 +280,22 @@ def test_without_a_model_the_handler_still_answers(monkeypatch):
     monkeypatch.delenv("ASSISTANT_MODEL_ID")
     out = api.assistant_handler({"body": json.dumps(BODY)})
     assert out["statusCode"] == 200 and json.loads(out["body"])["engine"] == "basic"
+
+
+def test_replies_the_page_builds_on():
+    """The page turns these replies into a conversation (frontend/src/lib/conversation.ts), so their wording is fixed."""
+    people = [("A", "Rahul Kapoor", "T1"), ("B", "Rahul Kapoor", "T2"), ("C", "Rahul Ghosh", "T1")]
+    body = {
+        "tables": [{"id": "T1", "name": "Table 1", "capacity": 4}, {"id": "T2", "name": "Table 2", "capacity": 4}],
+        "guests": [{"id": i, "name": n, "tableId": t} for i, n, t in people],
+    }
+
+    def reply(message: str) -> str:
+        return basic.read(message, parse({**body, "message": message})[2])["reply"]
+
+    assert reply("move rahul to table 2") == "Rahul could be Rahul Kapoor, Rahul Ghosh. Say it again with the full name."
+    assert reply("move rahul kapoor to table 2").startswith("There is more than one Rahul Kapoor, at Table 1 and Table 2.")
+    assert reply("move rahul gosh to table 2") == "I can't find rahul gosh on the guest list. Did you mean Rahul Ghosh?"
+    assert reply("move zzz to table 2") == "I can't find zzz on the guest list."
+    assert reply("move rahul ghosh to table 9") == "There is no table 9."
+    assert reply("hmm").startswith("I can seat or swap people")
